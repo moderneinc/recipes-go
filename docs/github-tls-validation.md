@@ -37,13 +37,22 @@ the name `false` would be unsafe where that name is shadowed. A native Go execut
 with `const false = 1 == 1` prints `true true false` for the original value, old
 replacement and new replacement respectively.
 
-The pinned SDK commit comes from
-[openrewrite/rewrite PR 10236](https://github.com/openrewrite/rewrite/pull/10236).
-It retains constant bindings and marks references proven by the type checker to
+The SDK is pinned to public commit `41aa2c04f47f`
+(`v0.0.44-0.20261202142829-41aa2c04f47f`) from
+[openrewrite/rewrite PR 10236](https://github.com/openrewrite/rewrite/pull/10236),
+rebased onto main `6a30d814b`. It retains constant bindings and marks references proven by the type checker to
 belong to the predeclared universe. Older LSTs need rebuilding before automatic
 repair can use this evidence. The existing AWS format-string helper now checks the
 `Final` flag because an attributed identifier can be a constant; its existing
 constant-format regression continues to pass unchanged.
+
+This SDK also contains the upstream captured-variable identity fix needed by
+[the guarded ReadDir migration](https://github.com/moderneinc/recipes-go/pull/124).
+Both recipe drafts use this same public SDK: a later pseudo-version from a different
+branch alone would not prove that both features are present. No local replacement,
+Go workspace, upstream tag or release is needed. The public module archive has
+593 files, all byte-identical to the source checkout; its module tree also matches
+the previously tested combined SDK exactly.
 
 ## Fresh source comparison
 
@@ -128,3 +137,14 @@ mod study moderne://changeset/20261202072527-NshQN --data-table io.moderne.GoTls
 
 The TLS API permits custom verification callbacks with `InsecureSkipVerify`;
 see the [standard-library Config documentation](https://pkg.go.dev/crypto/tls#Config).
+
+
+## Shared public SDK verification
+
+With `GOWORK=off`, the canonical `./gradlew build` passes 1,356 test/subtest
+events with 29 gated skips. Both required attribution and no-change identity
+gates pass. The sweep of all 280 registered recipes over 19 pinned upstream
+repositories has 1,372 successful parses, 11 build-constrained files and zero
+failures. Dependency inspection confirms the downloaded module cache directory
+and no replacement. The TLS and ReadDir drafts have identical `go.mod` and
+`go.sum` files, so neither draft's dependency update drops the other's SDK fix.
