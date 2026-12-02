@@ -47,10 +47,16 @@ type timerInventory struct {
 	refs         []timerRef
 	calls        []timerSite
 	declarations map[*java.JavaTypeVariable]int
+	gotoOwners   map[uuid.UUID]bool
 }
 
 func (v *timerInventory) PreVisit(t java.Tree, p any) java.Tree {
 	switch n := t.(type) {
+	case *golang.Goto:
+		if v.gotoOwners == nil {
+			v.gotoOwners = make(map[uuid.UUID]bool)
+		}
+		v.gotoOwners[timerOwner(v.Cursor())] = true
 	case *java.Identifier:
 		v.refs = append(v.refs, timerRef{n, v.Cursor()})
 	case *java.MethodInvocation:
@@ -180,6 +186,11 @@ func (p *timerPlan) inspect(inv *timerInventory) string {
 	}
 	if inv.declarations[id.FieldType] != 1 {
 		return "local binding is reused or ambiguous"
+	}
+	// Goto may re-enter an acquisition block without a syntactic loop. Until
+	// target reachability is proven, do not register another defer each time.
+	if inv.gotoOwners[ownerID] {
+		return "function contains goto; acquisition may repeat"
 	}
 	for a := c.Parent(); a != nil; a = a.Parent() {
 		if _, ok := a.Value().(*java.MethodDeclaration); ok {

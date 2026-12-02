@@ -13,12 +13,15 @@ starts a goroutine that uses it after `Start` returns. Adding a deferred stop to
 The ownership check permits direct channel receives, select receives, range over
 the channel, synchronous Reset calls and discarding a local reference. It holds
 returned resources/channels, stores, aliases, address observations, closures,
-asynchronous uses, reassignment and unsupported uses. An existing Stop suppresses insertion only when it is reached directly after
+asynchronous uses, reassignment and unsupported uses. An existing Stop suppresses
+insertion only when it is reached directly after
 acquisition (allowing inert discards and receives from that resource) and either
 is deferred there or is the final resource use. Conditional stops, returns or
 possible panics before defer registration, and later resets do not establish
 complete cleanup. Acquisitions inside loops are held because defers
-accumulate until the function returns. Missing, split, reused or inconsistent
+accumulate until the function returns. Functions containing `goto` are also held:
+a backward jump can re-enter an acquisition block. The hold is scoped to that
+function, not sibling or nested functions. Missing, split, reused or inconsistent
 compiler bindings prevent an edit. Vendor files are reported but not edited.
 `time.AfterFunc` is outside these recipes: stopping it on function return can
 cancel its intended callback.
@@ -33,7 +36,7 @@ stop their activity. See the Go documentation for
 ## Verification
 
 - Twenty-two new ownership regression cases reproduce incorrect edits before
-  the fix. The full Go suite passes 1,587 test/subtest events, with 29 existing
+  the fix. The full Go suite passes 1,600 test/subtest events, with 29 existing
   gated skips. Focused race checks and the canonical Gradle check pass.
 - A native GitHub sweep covers 41 repositories, 16,623 Go source files and 73
   module files. It reports 240 constructor sites in 16 repositories, including
@@ -51,7 +54,9 @@ stop their activity. See the Go documentation for
 
 - Independent review reproduced conditional Stop being mistaken for complete
   cleanup. The fix adds coverage for both resource kinds, early exits and
-  deferred reactivation; those regressions and the full suite pass.
+  deferred reactivation. A second review reproduced repeated acquisition through
+  backward `goto`; both resource kinds are now held. Those regressions, same-tree
+  and fresh-parse idempotence checks, and the full suite pass.
 - Both changed Cosmo packages compile (they contain no tests). gh-ost builds
   before/after; its integration tests need unavailable Docker in both snapshots.
 - Vitess needs Go 1.22.12 for verification: Go 1.27 cannot link its existing
