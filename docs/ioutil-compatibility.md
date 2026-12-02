@@ -16,4 +16,15 @@ The native GitHub run reads all 11,674 tracked Go files in 39 repositories and 7
 
 A controlled program exercising all seven APIs passes on Go 1.15.15 when the recipe preserves its Go 1.15 module. The recipe-generated Go 1.16 variant passes on Go 1.25.11. Compiling that generated variant with Go 1.15.15 fails on all seven newly introduced APIs, demonstrating the compatibility requirement independently of the recipe's assertions. The old toolchain archive is verified against the SHA-256 in the official Go download manifest.
 
-Consumer verification and installed-LST comparison are recorded with the contribution. This change guards declared language support and visitor ownership; it does not establish whole-program equivalence when applications reassign exported standard-library variables such as `io.Discard` or `ioutil.Discard`.
+All seven changed consumer repositories have before/after checks under Go 1.27.4. Actions OIDC gateway, CodeQL sync-tool, Simpleforce and glb-director's affected healthcheck module pass build and default tests. Freno builds and its full runtime suite passes with `-vet=off`; default vet fails before and after on an existing nonconstant fmt.Errorf. S3gof3r builds before and after, but its tests have existing vet failures and need AWS credentials unavailable here. Smimesign explicitly rejects Linux application builds and its Windows backend requires a native C toolchain; its changed CMS package tree passes native runtime tests with `-vet=off`, while default vet fails before and after on an existing Fatalf call.
+
+The published `PreferOsReadFile` recipe was run over the complete GitHub organization in [a baseline changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202190405-CLD9q). It changes 11 files in four repositories, including four Skeema files despite that module declaring Go 1.12. The original Skeema `fs` package builds with Go 1.15.15; applying the published recipe patch makes that same build fail on `os.ReadFile` in `fs/sqlfile.go` and `fs/testing.go`. The guarded recipe preserves those files. No baseline changes were delivered.
+
+This change guards declared language support and visitor ownership; it does not establish whole-program equivalence when applications reassign exported standard-library variables such as `io.Discard` or `ioutil.Discard`.
+
+
+## Committed module and tenant LSTs
+
+Installing `github.com/moderneinc/recipes-go@76da23bb635af3eee149fc310cecf4dbc9551c5a` resolves to `v0.43.1-0.20261202190842-76da23bb635a`. A verification-only YAML composite lists the seven recipes and runs against all 83 repositories in the source working set. Run `20261202191008-BJ5ym` succeeds and changes exactly the same 31 files in seven repositories as the native run. Reversing every LST patch against its native preview restores the original file bytes exactly. The patches remain unapplied, and all 83 consumer checkouts are clean.
+
+The [source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN) holds remotely verified tables: `io.moderne.GoIoutilCompatibilityVerification` has 39 repository rows totaling 11,674 files, 71 modules and 31 preview files; `io.moderne.GoIoutilConsumerVerification` has 14 before/after rows across seven repositories. These are verification records, not delivered changes.
