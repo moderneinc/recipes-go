@@ -87,6 +87,33 @@ prove they cover the insecure-mode behavior.
 
 ## Library validation
 
+The committed Go module was installed in CLI 4.14.2 as
+`github.com/moderneinc/recipes-go@v0.43.1-0.20261202085102-3aa5b6416c5a`.
+Both recipes then ran locally over all 56 repositories in the source working set:
+
+- Audit run `20261202085235-rKe7p`: seventeen settings rows in six repositories,
+  zero source edits. Fifteen values were dynamic/unresolved and two were user
+  bindings; the older LSTs have no proven predeclared boolean markers.
+- Repair run `20261202085504-Z6rSD`: all 56 complete, zero source edits. The binding
+  guard correctly declines repair until those LSTs are rebuilt.
+
+The persisted and native row counts have different coverage: the native harness
+includes vendor source omitted from the loaded LSTs, but its limited importer
+misses two vitess-gh assignments that the persisted project attribution resolves.
+Fresh parsing alone does not guarantee complete type attribution.
+
+The fresh native findings are published as `io.moderne.GoTlsAudit` (thirty rows
+in seven repositories), with `io.moderne.GoTlsValidation` provenance (nine rows,
+one per repository), on the
+[source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN).
+They are git-note tables from the native validation, rather than a cloud run of the
+new module. Read them with:
+
+```sh
+mod study moderne://changeset/20261202072527-NshQN --data-table io.moderne.GoTlsAudit
+mod study moderne://changeset/20261202072527-NshQN --data-table io.moderne.GoTlsValidation
+```
+
 - The canonical `./gradlew build` passes, including native build, the complete
   default test suite, and license checks. Twenty-nine gated tests are skipped.
 - All fourteen targeted TLS tests pass, covering unrelated structs/map keys,
