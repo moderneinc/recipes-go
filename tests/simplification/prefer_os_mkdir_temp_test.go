@@ -14,7 +14,7 @@ import (
 func TestPreferOsMkdirTemp(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferOsMkdirTemp{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.16\n"), test.Golang(`
 			package main
 
 			import "io/ioutil"
@@ -32,6 +32,6 @@ func TestPreferOsMkdirTemp(t *testing.T) {
 			func f() (string, error) {
 				return os.MkdirTemp("", "prefix")
 			}
-		`),
+		`)),
 	)
 }

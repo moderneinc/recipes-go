@@ -17,7 +17,7 @@ var rfName = template.Expr("rfName")
 // PreferOsReadFile replaces `ioutil.ReadFile(name)` with `os.ReadFile(name)` (Go 1.16+).
 // Staticcheck: SA1019 (deprecated)
 type PreferOsReadFile struct {
-	recipe.Base
+	ioutilGo116Recipe
 }
 
 func (r *PreferOsReadFile) Name() string {
@@ -27,7 +27,7 @@ func (r *PreferOsReadFile) DisplayName() string {
 	return "Prefer os.ReadFile"
 }
 func (r *PreferOsReadFile) Description() string {
-	return "Replace deprecated `ioutil.ReadFile(name)` with `os.ReadFile(name)` (Go 1.16+)."
+	return "Replace deprecated `ioutil.ReadFile(name)` with `os.ReadFile(name)` in modules declaring Go 1.16 or later. Preserve sources in older/unknown modules and vendor directories."
 }
 func (r *PreferOsReadFile) Tags() []string { return []string{"cleanup", "simplification"} }
 
@@ -37,14 +37,19 @@ func (r *PreferOsReadFile) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-var preferOsReadFileImpl = template.NewRecipe(
-	template.RecipeName("org.openrewrite.golang.codequality.PreferOsReadFile$Impl"),
-	template.WithDisplayName("ioutil.ReadFile → os.ReadFile"),
-	template.WithBefore(fmt.Sprintf(`ioutil.ReadFile(%s)`, rfName), template.Imports("io/ioutil")),
-	template.WithAfter(fmt.Sprintf(`os.ReadFile(%s)`, rfName), template.Imports("os"), template.SourceImports("os")),
-	template.WithCaptures(rfName),
-)
+func preferOsReadFileImpl() recipe.Recipe {
+	return template.NewRecipe(
+		template.RecipeName("org.openrewrite.golang.codequality.PreferOsReadFile$Impl"),
+		template.WithDisplayName("ioutil.ReadFile → os.ReadFile"),
+		template.WithBefore(fmt.Sprintf(`ioutil.ReadFile(%s)`, rfName), template.Imports("io/ioutil")),
+		template.WithAfter(fmt.Sprintf(`os.ReadFile(%s)`, rfName), template.Imports("os"), template.SourceImports("os")),
+		template.WithCaptures(rfName),
+	)
+}
 
-func (r *PreferOsReadFile) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{preferOsReadFileImpl}
+func (r *PreferOsReadFile) Editor() recipe.TreeVisitor {
+	return r.EditorWithData(newGoModuleVersions())
+}
+func (r *PreferOsReadFile) EditorWithData(acc any) recipe.TreeVisitor {
+	return &ioutilVersionGate{versions: acc.(*goModuleVersions), delegate: preferOsReadFileImpl().Editor()}
 }

@@ -14,7 +14,7 @@ import (
 func TestPreferIoDiscard(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferIoDiscard{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.16\n"), test.Golang(`
 			package main
 
 			import (
@@ -31,6 +31,6 @@ func TestPreferIoDiscard(t *testing.T) {
 			)
 
 			var _ io.Writer = io.Discard
-		`),
+		`)),
 	)
 }

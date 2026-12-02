@@ -47,18 +47,18 @@ var (
 		Captures(rdirName).Imports("os").Build()
 )
 
-func (r *PreferOsReadDir) InitialValue(*recipe.ExecutionContext) any { return newReadDirAcc() }
+func (r *PreferOsReadDir) InitialValue(*recipe.ExecutionContext) any { return newGoModuleVersions() }
 func (r *PreferOsReadDir) Scanner(acc any) recipe.TreeVisitor {
-	return visitor.Init(&readDirScanner{acc: acc.(*readDirAcc)})
+	return visitor.Init(&goModuleScanner{acc: acc.(*goModuleVersions)})
 }
-func (r *PreferOsReadDir) Editor() recipe.TreeVisitor { return r.EditorWithData(newReadDirAcc()) }
+func (r *PreferOsReadDir) Editor() recipe.TreeVisitor { return r.EditorWithData(newGoModuleVersions()) }
 func (r *PreferOsReadDir) EditorWithData(acc any) recipe.TreeVisitor {
-	return visitor.Init(&preferOsReadDirVisitor{acc: acc.(*readDirAcc)})
+	return visitor.Init(&preferOsReadDirVisitor{acc: acc.(*goModuleVersions)})
 }
 
 type preferOsReadDirVisitor struct {
 	visitor.GoVisitor
-	acc          *readDirAcc
+	acc          *goModuleVersions
 	replacements map[uuid.UUID]*readDirPlan
 	bindings     map[*java.JavaTypeVariable]*java.JavaTypeVariable
 	calls        map[uuid.UUID]*java.JavaTypeMethod
