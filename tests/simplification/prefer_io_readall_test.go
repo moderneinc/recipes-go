@@ -14,7 +14,7 @@ import (
 func TestPreferIoReadAll(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferIoReadAll{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.16\n"), test.Golang(`
 			package main
 
 			import (
@@ -35,6 +35,6 @@ func TestPreferIoReadAll(t *testing.T) {
 			func f(r io.Reader) ([]byte, error) {
 				return io.ReadAll(r)
 			}
-		`),
+		`)),
 	)
 }

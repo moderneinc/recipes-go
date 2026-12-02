@@ -6,7 +6,6 @@ package simplification
 
 import (
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,12 +19,12 @@ import (
 )
 
 type readDirAcc struct {
-	modules  map[string]string
+	*goModuleVersions
 	packages map[string]map[string]bool
 }
 
 func newReadDirAcc() *readDirAcc {
-	return &readDirAcc{modules: map[string]string{}, packages: map[string]map[string]bool{}}
+	return &readDirAcc{goModuleVersions: newGoModuleVersions(), packages: map[string]map[string]bool{}}
 }
 
 type readDirScanner struct {
@@ -34,14 +33,7 @@ type readDirScanner struct {
 }
 
 func (v *readDirScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
-	version := ""
-	for _, rp := range gm.Statements {
-		if d, ok := rp.Element.(*golang.GoModDirective); ok && d.Keyword == "go" && len(d.Values) == 1 {
-			version = d.Values[0].Text
-		}
-	}
-	v.acc.modules[path.Dir(strings.ReplaceAll(gm.SourcePath, "\\", "/"))] = version
-	return gm
+	return (&goModuleScanner{acc: v.acc.goModuleVersions}).VisitGoMod(gm, p)
 }
 
 // Imports are file scoped, but their names must not conflict with package
@@ -91,35 +83,6 @@ func readDirPackageNames(statement java.Statement, names map[string]bool) {
 			}
 		}
 	}
-}
-
-var readDirVersion = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$`)
-
-func (a *readDirAcc) version(file string) (string, string) {
-	file = strings.ReplaceAll(file, "\\", "/")
-	best := ""
-	for dir := range a.modules {
-		if (dir == "." || strings.HasPrefix(file, dir+"/")) && (best == "" || len(dir) > len(best)) {
-			best = dir
-		}
-	}
-	version, ok := a.modules[best]
-	m := readDirVersion.FindStringSubmatch(version)
-	if !ok || m == nil {
-		return version, "module Go version unavailable"
-	}
-	major, e1 := strconv.Atoi(m[1])
-	minor, e2 := strconv.Atoi(m[2])
-	if e1 != nil || e2 != nil {
-		return version, "module Go version unavailable"
-	}
-	if major != 1 {
-		return version, "module Go major version unsupported"
-	}
-	if minor < 16 {
-		return version, "module targets Go before 1.16"
-	}
-	return version, ""
 }
 
 type readDirRef struct {

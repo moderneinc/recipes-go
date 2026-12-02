@@ -14,7 +14,7 @@ import (
 func TestPreferOsWriteFile(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferOsWriteFile{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.16\n"), test.Golang(`
 			package main
 
 			import "io/ioutil"
@@ -32,6 +32,6 @@ func TestPreferOsWriteFile(t *testing.T) {
 			func f(name string, data []byte) error {
 				return os.WriteFile(name, data, 0644)
 			}
-		`),
+		`)),
 	)
 }

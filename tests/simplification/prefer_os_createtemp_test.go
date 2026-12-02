@@ -14,7 +14,7 @@ import (
 func TestPreferOsCreateTemp(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferOsCreateTemp{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.16\n"), test.Golang(`
 			package main
 
 			import (
@@ -35,6 +35,6 @@ func TestPreferOsCreateTemp(t *testing.T) {
 			func f() (*os.File, error) {
 				return os.CreateTemp("", "prefix")
 			}
-		`),
+		`)),
 	)
 }
