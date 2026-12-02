@@ -35,3 +35,18 @@ The original catalog recipe was also run in Moderne over a saved search containi
 
 - [io/ioutil.ReadDir and its migration notes](https://pkg.go.dev/io/ioutil#ReadDir)
 - [os.ReadDir](https://pkg.go.dev/os#ReadDir)
+
+## Committed module and existing tenant LSTs
+
+Go recipes are installed from their committed module; the JVM source-project override does not discover the native Go recipes:
+
+```sh
+mod config recipes go install github.com/moderneinc/recipes-go@6410bbf
+mod run . --recipe org.openrewrite.golang.codequality.AuditReadDirMigration
+mod study . --last-recipe-run --data-table 'AuditReadDirMigration$Findings'
+mod run . --recipe org.openrewrite.golang.codequality.PreferOsReadDir --parallel=3
+```
+
+The committed audit run `20261202133424-1vhWG` covers the 83-repository source working set and reports 12 first-party calls in two repositories, with five eligible. Every decision matches the fresh native first-party audit. The committed repair run `20261202133831-eMEVI` succeeds over all 83 repositories and changes exactly three files in one repository. Its output is byte-identical to the native preview whose full consumer build and tests passed. Those patches remain unapplied.
+
+The native evidence is remotely verified on the [source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN): `io.moderne.GoReadDirCorpus` has 39 repository profiles totaling 11,674 parsed files and 71 modules; `io.moderne.GoReadDirMigration` has 19 decision rows across four repositories, including the seven vendor calls absent from the installed-LST results. Neither table represents consumer delivery.
