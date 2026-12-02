@@ -69,6 +69,19 @@ Primary references: [math/rand.Seed](https://pkg.go.dev/math/rand#Seed) and
   external dependency graphs; both use standard-library attribution. No new
   parser defect is claimed from a passing round-trip corpus.
 
+## Installed CLI verification
+
+Installing committed recipe source ad73c73 into CLI 4.14.2 also exercises the Go
+RPC and existing tenant LSTs. The audit run 20261202102610-BVGcf succeeds across
+all 82 repositories in the bounded source working set: 25 typed calls in two
+repositories, one eligible cleanup, seven argument holds and seventeen older
+module holds. Three additional vendor calls from the fresh native source audit
+are absent in these older LST results.
+
+The repair run 20261202103038-L8jrk succeeds over the same 82 repositories with
+one file changed in one repository and zero errors. Its freno output is
+byte-identical to the natively verified output. These patches remain unapplied.
+
 ## Reviewable tenant evidence
 
 - [Go corpus search](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202095708-j02WT)
@@ -76,6 +89,7 @@ Primary references: [math/rand.Seed](https://pkg.go.dev/math/rand#Seed) and
 - [Original catalog's proposed rewrites](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202100429-JdKSH)
 - [Source and native findings changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN)
 
-The new Go recipes are verified natively; a native Go module is not a JVM recipe
-bundle, and a local install does not change the tenant's deployed catalog. No
+The new Go recipes are verified natively and through the installed CLI. A native
+Go module is not a JVM recipe bundle, and a local install does not change the
+tenant's deployed catalog. No
 consumer changes have been delivered, and no releases or tags were created.
