@@ -49,6 +49,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&simplification.PreferEmptyStringCheck{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferLenCheck{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferIoDiscard{}, golang, codeQuality, simplify)
+	r.Register(&simplification.AuditDiscardMigration{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferIoNopCloser{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferIoReadAll{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferOsReadFile{}, golang, codeQuality, simplify)
