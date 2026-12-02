@@ -195,6 +195,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&style.EnsureTransactionFinalized{}, golang, codeQuality, styleCategory)
 	r.Register(&style.EnsureTempCleanedUp{}, golang, codeQuality, styleCategory)
 	r.Register(&style.EnsureTickerStopped{}, golang, codeQuality, styleCategory)
+	r.Register(&style.AuditTimerCleanup{}, golang, codeQuality, styleCategory)
 	r.Register(&style.AvoidFallthrough{}, golang, codeQuality, styleCategory)
 	r.Register(&style.EnsureHttpBodyClosed{}, golang, codeQuality, styleCategory)
 	r.Register(&style.EnsureSqlRowsClosed{}, golang, codeQuality, styleCategory)
