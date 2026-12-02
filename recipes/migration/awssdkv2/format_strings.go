@@ -105,9 +105,9 @@ func printfFormatIndex(mt *java.JavaTypeMethod) (int, bool) {
 func nonConstant(e java.Expression) bool {
 	switch n := e.(type) {
 	case *java.Identifier:
-		return n.FieldType != nil
+		return nonConstantBinding(n.FieldType)
 	case *java.FieldAccess:
-		return n.Name.Element != nil && n.Name.Element.FieldType != nil
+		return n.Name.Element != nil && nonConstantBinding(n.Name.Element.FieldType)
 	case *java.MethodInvocation, *java.ArrayAccess:
 		return true
 	case *java.Binary:
@@ -118,4 +118,11 @@ func nonConstant(e java.Expression) bool {
 		return nonConstant(n.Expr)
 	}
 	return false
+}
+
+func nonConstantBinding(binding *java.JavaTypeVariable) bool {
+	// Go constants carry the Java Final flag; newer parsers retain their
+	// bindings too, so a non-nil FieldType no longer implies a variable.
+	const finalFlag = int64(16)
+	return binding != nil && binding.FlagsBitMap&finalFlag == 0
 }
