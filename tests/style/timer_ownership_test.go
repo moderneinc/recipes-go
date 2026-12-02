@@ -65,3 +65,17 @@ func TestTimerCleanupKeepsLocalLifetime(t *testing.T) {
 		})
 	}
 }
+
+func TestTimerCleanupDoesNotTreatConditionalStopAsComplete(t *testing.T) {
+	for _, kind := range []string{"Ticker", "Timer"} {
+		t.Run(kind, func(t *testing.T) {
+			var r recipe.Recipe = &style.EnsureTickerStopped{}
+			if kind == "Timer" {
+				r = &style.EnsureTimerStopped{}
+			}
+			before := "package main\nimport \"time\"\nfunc f(stop bool) {\n\tt := time.New" + kind + "(time.Second)\n\tif stop {\n\t\tt.Stop()\n\t}\n\twork()\n}\n"
+			after := strings.Replace(before, "\n\tif stop", "\n\tdefer t.Stop()\n\tif stop", 1)
+			test.NewRecipeSpec().WithRecipe(r).RewriteRun(t, test.Golang(before, after))
+		})
+	}
+}
