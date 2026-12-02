@@ -191,7 +191,7 @@ func (p *timerPlan) inspect(inv *timerInventory) string {
 		}
 	}
 	cleanup := false
-	for _, r := range inv.refs {
+	for refIndex, r := range inv.refs {
 		if !timerValueRef(r) || r.id.Name != id.Name || !timerWithin(r.cursor, ownerID) {
 			continue
 		}
@@ -234,7 +234,7 @@ func (p *timerPlan) inspect(inv *timerInventory) string {
 			}
 			switch n.Name.Name {
 			case "Stop":
-				cleanup = true
+				cleanup = cleanup || p.stopCoversLifetime(r, refIndex, inv)
 			case "Reset":
 			default:
 				return "resource method use requires review"
@@ -264,6 +264,79 @@ func (p *timerPlan) inspect(inv *timerInventory) string {
 	}
 	return ""
 }
+
+// A Stop inside a branch does not cover the other path. A later defer can also
+// be bypassed by a return or panic before it is registered. Recognize only a
+// directly reached Stop in the acquisition block, with inert discards, receives
+// from this resource in between. A plain Stop
+// must be the final use; a defer registered here covers later Reset calls too.
+func (p *timerPlan) stopCoversLifetime(ref timerRef, refIndex int, inv *timerInventory) bool {
+	callCursor := ref.cursor.Parent()
+	statementCursor := callCursor
+	deferred := false
+	if callCursor.Parent() != nil {
+		if _, ok := callCursor.Parent().Value().(*golang.Defer); ok {
+			statementCursor = callCursor.Parent()
+			deferred = true
+		}
+	}
+	if statementCursor.Parent() == nil {
+		return false
+	}
+	block, ok := statementCursor.Parent().Value().(*java.Block)
+	if !ok {
+		return false
+	}
+	acquisitionBlock := p.site.cursor.Parent().Parent().Value().(*java.Block)
+	if block.ID != acquisitionBlock.ID {
+		return false
+	}
+	statement, ok := statementCursor.Value().(java.Statement)
+	if !ok {
+		return false
+	}
+	if !deferred {
+		for _, later := range inv.refs[refIndex+1:] {
+			if timerValueRef(later) && later.id.FieldType == p.variable.FieldType {
+				return false
+			}
+		}
+	}
+	acquired := false
+	for _, rp := range block.Statements {
+		if rp.Element.GetID() == p.statement.GetID() {
+			acquired = true
+			continue
+		}
+		if !acquired {
+			continue
+		}
+		if rp.Element.GetID() == statement.GetID() {
+			return true
+		}
+		switch n := rp.Element.(type) {
+		case *java.Assignment:
+			blank, ok := n.Variable.(*java.Identifier)
+			value, valueOK := n.Value.Element.(*java.Identifier)
+			if !ok || blank.Name != "_" || !valueOK || value.FieldType != p.variable.FieldType {
+				return false
+			}
+		case *golang.Unary:
+			field, ok := n.Expression.(*java.FieldAccess)
+			if !ok || n.Operator.Element != golang.Receive || field.Name.Element.Name != "C" {
+				return false
+			}
+			id, ok := field.Target.(*java.Identifier)
+			if !ok || id.FieldType != p.variable.FieldType {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return false
+}
+
 func timerPlans(cu *golang.CompilationUnit, kind string) []*timerPlan {
 	inv := &timerInventory{declarations: map[*java.JavaTypeVariable]int{}}
 	visitor.Init(inv).Visit(cu, nil)

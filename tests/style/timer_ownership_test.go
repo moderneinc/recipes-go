@@ -65,3 +65,41 @@ func TestTimerCleanupKeepsLocalLifetime(t *testing.T) {
 		})
 	}
 }
+
+func TestTimerCleanupDoesNotTreatConditionalStopAsComplete(t *testing.T) {
+	for _, kind := range []string{"Ticker", "Timer"} {
+		t.Run(kind, func(t *testing.T) {
+			var r recipe.Recipe = &style.EnsureTickerStopped{}
+			if kind == "Timer" {
+				r = &style.EnsureTimerStopped{}
+			}
+			before := "package main\nimport \"time\"\nfunc f(stop bool) {\n\tt := time.New" + kind + "(time.Second)\n\tif stop {\n\t\tt.Stop()\n\t}\n\twork()\n}\n"
+			after := strings.Replace(before, "\n\tif stop", "\n\tdefer t.Stop()\n\tif stop", 1)
+			test.NewRecipeSpec().WithRecipe(r).RewriteRun(t, test.Golang(before, after))
+		})
+	}
+}
+
+func TestTimerCleanupCoversEarlyExitAndReactivation(t *testing.T) {
+	for _, kind := range []string{"Ticker", "Timer"} {
+		t.Run(kind, func(t *testing.T) {
+			var r recipe.Recipe = &style.EnsureTickerStopped{}
+			if kind == "Timer" {
+				r = &style.EnsureTimerStopped{}
+			}
+			for name, body := range map[string]string{
+				"conditional defer":     "if stop { defer t.Stop() }\n\t<-t.C",
+				"return before defer":   "if stop { return }\n\tdefer t.Stop()\n\t<-t.C",
+				"panic before defer":    "mightPanic()\n\tdefer t.Stop()\n\t<-t.C",
+				"reset after stop":      "t.Stop()\n\tt.Reset(time.Second)\n\t<-t.C",
+				"deferred reactivation": "defer t.Reset(time.Second)\n\tdefer t.Stop()\n\t<-t.C",
+			} {
+				t.Run(name, func(t *testing.T) {
+					before := "package main\nimport \"time\"\nfunc mightPanic() {}\nfunc f(stop bool) {\n\tt := time.New" + kind + "(time.Second)\n\t" + body + "\n}\n"
+					after := strings.Replace(before, "(time.Second)\n\t"+body, "(time.Second)\n\tdefer t.Stop()\n\t"+body, 1)
+					test.NewRecipeSpec().WithRecipe(r).RewriteRun(t, test.Golang(before, after))
+				})
+			}
+		})
+	}
+}
