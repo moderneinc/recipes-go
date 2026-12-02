@@ -1,0 +1,37 @@
+# Directory-entry migration safety
+
+`org.openrewrite.golang.codequality.PreferOsReadDir` replaces resolved `io/ioutil.ReadDir` calls with `os.ReadDir` when the source proves a compatible result use. `AuditReadDirMigration` reports the same decisions without editing source or adding markers. The audit also reports unresolved `ReadDir` selectors on a qualifier attributed to the imported `io/ioutil` package; they never authorize an edit.
+
+The previous recipe only checked an explicit FileInfo return or declaration context. In GitHub Skeema, it changed a short declaration whose range value subsequently called `Mode()` and was reassigned from `os.Lstat`. The original `fs` package compiles; that output fails because `DirEntry` has no `Mode` and does not accept a `FileInfo` assignment. CodeQL sync-tool also passes a range value to a FileInfo consumer. Those calls remain intact.
+
+## Transformation conditions
+
+The nearest loaded go.mod must declare Go 1.16 or newer within major version 1. An absent or older go directive holds the call; a newer toolchain directive does not raise the module's minimum. Vendored code is held. The recipe does not raise module versions.
+
+The call must initialize a fresh, attributed two-variable short declaration. An immediately following error check must return on failure before observing the entries. The result may be discarded, passed to the actual builtin `len`, indexed for `Name`/`IsDir`, or ranged over with fresh variables. Every entry use must be a resolved `FileInfo.Name`/`IsDir` call or a discard. Other metadata methods, result or entry escapes, aliases, writes, nil/capacity observations, reused range variables and incomplete binding coverage hold the complete call. Unrecognized declaration or control-flow shapes are reported for further migration work.
+
+A resolved callee signature is sufficient even when its argument producer is unavailable in a partial LST: the argument expression is preserved exactly, with its evaluation count and nested edits. An unresolved callee never authorizes migration. Existing `os` import aliases are reused, a new import receives an unused qualifier if needed, and a shadowed existing qualifier holds the call.
+
+The editor updates the result and range-variable bindings, all their attributed references, indexed element types, `len` signatures and entry method signatures. It clones type objects rather than mutating shared input metadata. Compiler-oracle tests compare the result with a fresh parse, including captures and binding partitions. Missing, inconsistent, split or collapsed local bindings hold the call.
+
+`DirEntry` deliberately avoids or defers metadata queries compared with `FileInfo`. These guards preserve the source-visible operations being used and prevent observed partial error results; they do not establish equivalence under concurrent filesystem mutation or every filesystem metadata error. Applications relying on those effects need separate review.
+
+## SDK requirement
+
+The dependency is pinned to public upstream main revision `7887347ecb5b` using Go's pseudo-version mechanism, without a local replace. It includes [the upstream closure variable identity fix](https://github.com/openrewrite/rewrite/pull/9948). Released SDK 0.0.43 splits a captured variable's binding by enclosing method; the actual fresh-compiler test fails against that SDK. A separate compatibility witness confirms that the new recipe holds its split capture without edits. No upstream tag or release was created.
+
+## Verification on 2026-12-02
+
+- Default Go suite: 1,382 passing test events, 29 gated skips. The explicit attribution and no-change-pointer sweeps pass.
+- Canonical `./gradlew build` passes. The optional sweep runs all 280 registered recipes on 19 pinned upstream repositories: 1,372 files parse, 11 are constrained, and no parser or recipe problems occur.
+- Native GitHub corpus: all 11,674 tracked Go files in the 39 currently indexed Go repositories round trip; 71 go.mod files are scanned. Every preview reparses, matches fresh compiler attribution and is idempotent. Report-only runs preserve input pointers and source. The native corpus uses the standard-library importer rather than a fully resolved project dependency graph.
+- The native audit finds 19 calls: 12 first-party calls across two repositories and seven vendored calls. Five first-party calls in three files of CodeQL sync-tool are eligible. The seven first-party holds cover two old-module calls, one FileInfo metadata consumer, one escaping entry and three unsupported error-handling shapes. Source files are not edited by this verification.
+- The exact three-file CodeQL preview and the original both pass `go build ./...` and `go test ./...`. The original Skeema `fs` package builds and the fixed recipe leaves it unchanged. The CLI reports no supported Go build tool for these repositories, so the native Go commands are used explicitly.
+- Five controlled filesystem programs preserve output and successful exits: four migrate (names/type, missing directory, argument evaluation count and capture) and one metadata consumer is held. They run in isolated temporary directories under declared module Go 1.16.
+
+The original catalog recipe was also run in Moderne over a saved search containing all 39 Go repositories. It changed five files in two repositories without recipe execution errors, including the demonstrated invalid migrations. Consumer changesets remain undelivered.
+
+## References
+
+- [io/ioutil.ReadDir and its migration notes](https://pkg.go.dev/io/ioutil#ReadDir)
+- [os.ReadDir](https://pkg.go.dev/os#ReadDir)
