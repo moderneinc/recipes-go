@@ -18,7 +18,7 @@ The editor updates the result and range-variable bindings, all their attributed 
 
 ## SDK requirement
 
-The dependency is pinned to public upstream main revision `7887347ecb5b` using Go's pseudo-version mechanism, without a local replace. It includes [the upstream closure variable identity fix](https://github.com/openrewrite/rewrite/pull/9948). Released SDK 0.0.43 splits a captured variable's binding by enclosing method; the actual fresh-compiler test fails against that SDK. A separate compatibility witness confirms that the new recipe holds its split capture without edits. No upstream tag or release was created.
+The dependency is pinned to public commit `41aa2c04f47f` (`v0.0.44-0.20261202142829-41aa2c04f47f`) from [the constant-binding contribution](https://github.com/openrewrite/rewrite/pull/10236), rebased onto main `6a30d814b`, without a local replacement or Go workspace. It includes [the upstream closure variable identity fix](https://github.com/openrewrite/rewrite/pull/9948). Released SDK 0.0.43 splits a captured variable's binding by enclosing method; the actual fresh-compiler test fails against that SDK. A separate compatibility witness confirms that the new recipe holds its split capture without edits. This SDK also retains the constant-binding metadata used by [the TLS repair](https://github.com/moderneinc/recipes-go/pull/122), so both recipe drafts select the same feature-complete SDK. The public module archive contains 593 files, all byte-identical to the source checkout and to the Go module tree already verified in the joint corpus run. The shared AWS format-string helper now recognizes `Final` constant bindings instead of treating every non-null binding as a variable; its existing constant-format regression demonstrates why this compatibility change is needed. No upstream tag or release was created.
 
 ## Verification on 2026-12-02
 
@@ -50,3 +50,14 @@ mod run . --recipe org.openrewrite.golang.codequality.PreferOsReadDir --parallel
 The committed audit run `20261202133424-1vhWG` covers the 83-repository source working set and reports 12 first-party calls in two repositories, with five eligible. Every decision matches the fresh native first-party audit. The committed repair run `20261202133831-eMEVI` succeeds over all 83 repositories and changes exactly three files in one repository. Its output is byte-identical to the native preview whose full consumer build and tests passed. Those patches remain unapplied.
 
 The native evidence is remotely verified on the [source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN): `io.moderne.GoReadDirCorpus` has 39 repository profiles totaling 11,674 parsed files and 71 modules; `io.moderne.GoReadDirMigration` has 19 decision rows across four repositories, including the seven vendor calls absent from the installed-LST results. Neither table represents consumer delivery.
+
+
+## Shared public SDK verification
+
+With `GOWORK=off`, the canonical `./gradlew build` passes 1,382 test/subtest
+events with 29 gated skips. Both required attribution and no-change identity
+gates pass. The sweep of all 280 registered recipes over 19 pinned upstream
+repositories has 1,372 successful parses, 11 build-constrained files and zero
+failures. Dependency inspection confirms the downloaded module cache directory
+and no replacement. The TLS and ReadDir drafts have identical `go.mod` and
+`go.sum` files, so neither draft's dependency update drops the other's SDK fix.
