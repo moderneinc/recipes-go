@@ -14,7 +14,7 @@ A resolved callee signature is sufficient even when its argument producer is una
 
 The editor updates the result and range-variable bindings, all their attributed references, indexed element types, `len` signatures and entry method signatures. It clones type objects rather than mutating shared input metadata. Compiler-oracle tests compare the result with a fresh parse, including captures and binding partitions. Missing, inconsistent, split or collapsed local bindings hold the call.
 
-`DirEntry` deliberately avoids or defers metadata queries compared with `FileInfo`. These guards preserve the source-visible operations being used and prevent observed partial error results; they do not establish equivalence under concurrent filesystem mutation or every filesystem metadata error. Applications relying on those effects need separate review.
+`DirEntry` deliberately avoids or defers metadata queries compared with `FileInfo`. These guards preserve the source-visible operations being used and prevent observed partial error results; they do not establish equivalence under concurrent filesystem mutation or every filesystem metadata error. Error details can also differ on a stable filesystem: for a regular file supplied as a directory, the native control observes `PathError.Op` change from `readdirent` to `open`. Returning the error immediately does not preserve its exact text or operation. Applications relying on these effects or exact error details need separate review.
 
 ## SDK requirement
 
@@ -80,4 +80,11 @@ scanned (42 profiles include one repository with no Go files). The audit finds
 20 calls: five eligible calls in three CodeQL files and fifteen holds. All
 three previews are byte-identical to the previously built and tested consumer
 outputs; attribution, idempotence and input-identity checks have zero failures.
-The recipe suite reports 1,397 passing test/subtest events and 29 gated skips.
+After retaining the independent review regressions and the type-shadowing controls,
+the recipe suite reports 1,452 passing test/subtest events and 29 gated skips.
+
+Existing imports are also held when a local type declaration, type alias or
+type parameter shadows their qualifier. Four native compiler regressions fail
+before that guard and pass afterward; generic function and receiver type-parameter controls also hold.
+The independent review regressions from [Parker's original report](https://github.com/moderneinc/recipes-go/blob/b31921d/docs/reviews/parker-pr124-9450fbe.md)
+are retained in the suite, including native filesystem and sibling-package controls.

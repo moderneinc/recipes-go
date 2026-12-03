@@ -137,12 +137,20 @@ type readDirInventory struct {
 	declarations map[*java.JavaTypeVariable]map[uuid.UUID]bool
 	calls        []readDirCall
 	names        map[string]bool
+	boundNames   map[string]bool
 }
 
 func (v *readDirInventory) PreVisit(t java.Tree, p any) java.Tree {
 	switch n := t.(type) {
 	case *java.Identifier:
 		v.names[n.Name] = true
+		// Import declarations introduce the package qualifier itself. Other
+		// same-name identifiers must resolve to that package to permit reuse;
+		// this includes implicit type parameters in generic method receivers.
+		_, importName := v.Cursor().Parent().Value().(*java.Import)
+		if !importName && (n.FieldType != nil || !matcher.IsOfClassType(n.Type, "os")) {
+			v.boundNames[n.Name] = true
+		}
 		v.allRefs = append(v.allRefs, readDirRef{n, v.Cursor()})
 		if n.FieldType != nil {
 			v.refs[n.FieldType] = append(v.refs[n.FieldType], readDirRef{n, v.Cursor()})
@@ -214,7 +222,7 @@ type readDirPlan struct {
 }
 
 func readDirPlans(cu *golang.CompilationUnit, acc *readDirAcc) []*readDirPlan {
-	inv := &readDirInventory{refs: map[*java.JavaTypeVariable][]readDirRef{}, declarations: map[*java.JavaTypeVariable]map[uuid.UUID]bool{}, names: map[string]bool{}}
+	inv := &readDirInventory{refs: map[*java.JavaTypeVariable][]readDirRef{}, declarations: map[*java.JavaTypeVariable]map[uuid.UUID]bool{}, names: map[string]bool{}, boundNames: map[string]bool{}}
 	visitor.Init(inv).Visit(cu, nil)
 	for name := range acc.packages[readDirPackage(cu)] {
 		inv.names[name] = true
@@ -501,10 +509,8 @@ func readDirQualifier(cu *golang.CompilationUnit, inv *readDirInventory) (string
 			if q == "." || q == "_" {
 				return "", false, "dot or blank os import requires separate review"
 			}
-			for binding := range inv.refs {
-				if binding.Name == q {
-					return "", false, "existing os qualifier may be shadowed"
-				}
+			if inv.boundNames[q] {
+				return "", false, "existing os qualifier may be shadowed"
 			}
 			return q, false, ""
 		}

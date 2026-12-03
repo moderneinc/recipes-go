@@ -78,7 +78,7 @@ func readDirRewritePackage(t *testing.T, sources map[string]string, reverse bool
 	ctx := recipe.NewExecutionContext()
 	acc := r.InitialValue(ctx)
 	scanner := r.Scanner(acc)
-	gm, err := parser.ParseGoModFile("go.mod", "module example.com/sample\n\ngo 1.16\n")
+	gm, err := parser.ParseGoModFile("go.mod", "module example.com/sample\n\ngo 1.18\n")
 	require.NoError(t, err)
 	scanner.Visit(gm, ctx)
 	names := make([]string, 0, len(sources))
@@ -108,4 +108,40 @@ func readDirRewritePackage(t *testing.T, sources map[string]string, reverse bool
 		require.Equal(t, sources[name], printer.Print(cu), "input tree must stay immutable")
 	}
 	return outputs
+}
+
+func TestReadDirExistingImportTypeShadow(t *testing.T) {
+	for _, decl := range []string{
+		"type os int",
+		"type os = int",
+		"type (os int)",
+		"type (os = int)",
+	} {
+		t.Run(decl, func(t *testing.T) {
+			source := readDirSource(t, `package sample; import("io/ioutil";"os");func temp()string{return os.TempDir()};func names(dir string)([]string,error){`+decl+`; entries,err:=ioutil.ReadDir(dir);if err!=nil{return nil,err};var names []string;for _,entry:=range entries {names=append(names,entry.Name())};return names,nil}`)
+			inputs := map[string]string{"read.go": source}
+			readDirCompilePackages(t, inputs)
+			outputs := readDirRewritePackage(t, inputs, false)
+			readDirCompilePackages(t, outputs)
+			require.Equal(t, inputs, outputs, "existing import shadowed by a type must hold")
+		})
+	}
+}
+
+func TestReadDirExistingImportTypeParameterShadow(t *testing.T) {
+	source := readDirSource(t, `package sample; import("io/ioutil";"os");func temp()string{return os.TempDir()};func names[os any](dir string)([]string,error){entries,err:=ioutil.ReadDir(dir);if err!=nil{return nil,err};var names []string;for _,entry:=range entries {names=append(names,entry.Name())};return names,nil}`)
+	inputs := map[string]string{"read.go": source}
+	readDirCompilePackages(t, inputs)
+	outputs := readDirRewritePackage(t, inputs, false)
+	readDirCompilePackages(t, outputs)
+	require.Equal(t, inputs, outputs, "existing import shadowed by a type parameter must hold")
+}
+
+func TestReadDirExistingImportReceiverTypeParameterShadow(t *testing.T) {
+	source := readDirSource(t, `package sample; import("io/ioutil";"os");func temp()string{return os.TempDir()};type container[T any] struct{};func(c container[os]) names(dir string)([]string,error){entries,err:=ioutil.ReadDir(dir);if err!=nil{return nil,err};var names []string;for _,entry:=range entries {names=append(names,entry.Name())};return names,nil}`)
+	inputs := map[string]string{"read.go": source}
+	readDirCompilePackages(t, inputs)
+	outputs := readDirRewritePackage(t, inputs, false)
+	readDirCompilePackages(t, outputs)
+	require.Equal(t, inputs, outputs, "existing import shadowed by a receiver type parameter must hold")
 }
