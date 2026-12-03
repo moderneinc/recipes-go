@@ -190,6 +190,11 @@ func (f *tlsFlow) expr(e java.Expression) *tlsFlowNode {
 		f.link(n, f.expr(x.Left.Element))
 	case *java.ArrayAccess:
 		f.link(n, f.expr(x.Indexed))
+		// Map keys can carry configurations independently of the stored value.
+		// Join the key with storage so later iteration cannot lose that flow.
+		if x.Dimension != nil && tlsMayCarryConfig(matcher.TypeOfExpression(x.Dimension.Index.Element), map[java.JavaType]bool{}) {
+			f.link(n, f.expr(x.Dimension.Index.Element))
+		}
 	case *golang.Slice:
 		f.link(n, f.expr(x.Indexed))
 	case *java.FieldAccess:
@@ -420,7 +425,7 @@ func (f *tlsFlow) VisitExpression(e java.Expression, p any) java.J {
 		if !selectorName && id.FieldType != nil && id.FieldType.FlagsBitMap&16 == 0 {
 			f.referenced[id.FieldType] = f.pkg
 		}
-		if (isTlsConfigurationType(id.Type) || id.Type == nil) && id.FieldType == nil && id.Name != "_" && id.Name != "" && java.FindMarker[golang.Builtin](id.Markers) == nil {
+		if tlsMayCarryConfig(id.Type, map[java.JavaType]bool{}) && id.FieldType == nil && id.Name != "_" && id.Name != "" && java.FindMarker[golang.Builtin](id.Markers) == nil {
 			// Type names have no variable binding, and are not value uses.
 			parent := f.Cursor().Parent()
 			isType := false

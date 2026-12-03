@@ -487,6 +487,7 @@ func TestTlsProvenanceConfigurationFlows(t *testing.T) {
 		{"field_alias", `type holder struct{config *tls.Config}`, `cfg:=&tls.Config{InsecureSkipVerify:true};h:=holder{cfg};h.config.VerifyConnection=verify;return cfg`, false},
 		{"pointer_field_alias", `type holder struct{config *tls.Config}`, `cfg:=&tls.Config{InsecureSkipVerify:true};h:=&holder{cfg};h.config.VerifyConnection=verify;return cfg`, false},
 		{"map_key_escape", "", `cfg:=&tls.Config{InsecureSkipVerify:true};m:=map[*tls.Config]bool{cfg:true};for c:=range m {c.VerifyConnection=verify};return cfg`, false},
+		{"map_key_insertion", "", `cfg:=&tls.Config{InsecureSkipVerify:true};m:=map[*tls.Config]bool{};m[cfg]=true;for c:=range m {c.VerifyConnection=verify};return cfg`, false},
 		{"map_value_escape", "", `cfg:=&tls.Config{InsecureSkipVerify:true};m:=map[string]*tls.Config{"c":cfg};m["c"].VerifyConnection=verify;return cfg`, false},
 		{"container_index", "", `cfg:=&tls.Config{InsecureSkipVerify:true};configs:=[]*tls.Config{cfg};configs[0].VerifyConnection=verify;return cfg`, false},
 		{"factory_named_result", `func base()*tls.Config{return &tls.Config{InsecureSkipVerify:true}};func relay()(c *tls.Config){c=base();return}`, `cfg:=relay();cfg.VerifyConnection=verify;return cfg`, false},
@@ -709,5 +710,28 @@ var cfg=&tls.Config{InsecureSkipVerify:true}
 	}
 	if out[1] != cus[1] || out[2] != cus[2] {
 		t.Fatal("cross-file binding identity failed to hold callback config")
+	}
+}
+
+func TestTlsProvenanceIncompleteAggregateBindings(t *testing.T) {
+	src := `package fixture
+import "crypto/tls"
+type holder struct { config *tls.Config }
+func config() *tls.Config {
+ cfg := &tls.Config{InsecureSkipVerify: true}
+ h := holder{config: cfg}
+ h.config.VerifyConnection = func(tls.ConnectionState) error { return nil }
+ return cfg
+}
+`
+	nativeCheck(t, src)
+	cu := parse(t, "config.go", src)
+	if edit(cu) != cu {
+		t.Fatal("typed aggregate callback was changed")
+	}
+	strip := visitor.Init(&stripConfigBindings{names: map[string]bool{"h": true}})
+	partial := strip.Visit(cu, nil).(*golang.CompilationUnit)
+	if edit(partial) != partial {
+		t.Fatal("aggregate with missing binding was treated as callback-free")
 	}
 }
