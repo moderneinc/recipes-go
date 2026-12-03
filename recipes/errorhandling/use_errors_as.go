@@ -102,7 +102,7 @@ func errorsAsMatch(swi *golang.StatementWithInit) *errorsAsCandidate {
 	}
 	// Known non-error operands are unrelated assertions, not failed migrations.
 	typ := matcher.TypeOfExpression(ta.Left.Element)
-	if cls, resolved := typ.(*java.JavaTypeClass); resolved && cls.Kind != "" && cls.FullyQualifiedName != "error" && len(cls.TypeParameters) == 0 && !errorsAsErrorType(typ) {
+	if cls, resolved := typ.(*java.JavaTypeClass); resolved && cls.Kind != "" && cls.FullyQualifiedName != "error" && !errorsAsHasErrorMethod(cls) {
 		return nil
 	}
 	return &errorsAsCandidate{target, boolean, ta, ma, cond}
@@ -243,6 +243,10 @@ func errorsAsErrorType(t java.JavaType) bool {
 	if !ok || len(cls.TypeParameters) != 0 {
 		return false
 	}
+	return errorsAsHasErrorMethod(cls)
+}
+
+func errorsAsHasErrorMethod(cls *java.JavaTypeClass) bool {
 	for _, m := range cls.Methods {
 		if m != nil && m.Name == "Error" && len(m.ParameterTypes) == 0 && matcher.IsString(m.ReturnType) {
 			return true

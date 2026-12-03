@@ -166,6 +166,21 @@ func TestUseErrorsAsPackageAndTypeGuards(t *testing.T) {
 		{name: "dot_other", source: strings.Replace(errorsAsSimple, "type E", "import . \"fmt\"\nvar _ = Println\ntype E", 1), reason: "dot import"},
 		{name: "target_errors", source: strings.ReplaceAll(strings.ReplaceAll(errorsAsSimple, "e, ok", "errors, ok"), "_ = e;", "_ = errors;"), reason: "qualifier"},
 		{name: "unknown_types", parseOnly: true, reason: "unresolved"},
+		{name: "generic_non_error", source: `package main
+import "fmt"
+type I[T any] interface { Get() T }
+type C struct{}
+func (C) Get() int { return 7 }
+func main() { var err I[int] = C{}; if x, ok := err.(C); ok { fmt.Print(x.Get()) } }
+`, reason: "unrelated"},
+		{name: "generic_error", source: `package main
+import "fmt"
+type I[T any] interface { Error() string; Get() T }
+type C struct{}
+func (C) Error() string { return "C" }
+func (C) Get() int { return 7 }
+func main() { var err I[int] = C{}; if x, ok := err.(C); ok { fmt.Print(x.Get()) } }
+`, reason: "unresolved"},
 		{name: "known_any", source: strings.Replace(errorsAsSimple, "err error", "err any", 1), reason: "unrelated"},
 		{name: "unknown_any", source: strings.Replace(errorsAsSimple, "err error", "err any", 1), parseOnly: true, reason: "unresolved"},
 	} {
