@@ -34,6 +34,8 @@ type tlsConfigProvenance struct {
 	candidates map[uuid.UUID]*tlsFlowNode
 	packages   map[string][]*tlsFlowNode
 	incomplete map[string]string
+	typeEdges  map[java.JavaType][]java.JavaType
+	callbacks  []tlsCallbackAccess
 	holds      map[uuid.UUID]string // absent: not scanned; empty: proven callback-free
 }
 
@@ -47,6 +49,7 @@ func newTlsConfigProvenance() *tlsConfigProvenance {
 		candidates: map[uuid.UUID]*tlsFlowNode{},
 		packages:   map[string][]*tlsFlowNode{},
 		incomplete: map[string]string{},
+		typeEdges:  map[java.JavaType][]java.JavaType{},
 	}
 }
 
@@ -67,6 +70,11 @@ type tlsCall struct {
 	args     []*tlsFlowNode
 	result   *tlsFlowNode
 }
+type tlsCallbackAccess struct {
+	types  []java.JavaType
+	target *tlsFlowNode
+	reason string
+}
 type tlsFlow struct {
 	visitor.GoVisitor
 	*tlsConfigProvenance
@@ -80,6 +88,30 @@ func (a *tlsConfigProvenance) resolve() {
 		return
 	}
 	f := &tlsFlow{tlsConfigProvenance: a}
+	configTypes := map[java.JavaType]bool{}
+	types := []java.JavaType{}
+	for t := range a.typeEdges {
+		if isTlsConfigurationType(t) {
+			configTypes[t] = true
+			types = append(types, t)
+		}
+	}
+	for i := 0; i < len(types); i++ {
+		for _, t := range a.typeEdges[types[i]] {
+			if !configTypes[t] {
+				configTypes[t] = true
+				types = append(types, t)
+			}
+		}
+	}
+	for _, access := range a.callbacks {
+		for _, t := range access.types {
+			if configTypes[t] || isTlsConfigurationType(t) {
+				f.hold(access.target, access.reason)
+				break
+			}
+		}
+	}
 	// Resolve calls only after all files have contributed declarations. The
 	// accumulator retains graph edges, compiler bindings and tree IDs, never LSTs.
 	for _, call := range a.calls {
@@ -145,6 +177,7 @@ func (a *tlsConfigProvenance) resolve() {
 	a.nodes, a.functions, a.calls, a.escaped = nil, nil, nil, nil
 	a.candidates, a.packages, a.incomplete = nil, nil, nil
 	a.declared, a.referenced = nil, nil
+	a.typeEdges, a.callbacks = nil, nil
 }
 func (f *tlsFlow) node(key any) *tlsFlowNode {
 	if key == nil {
@@ -181,8 +214,8 @@ func (f *tlsFlow) expr(e java.Expression) *tlsFlowNode {
 		}
 	case *golang.Unary:
 		f.link(n, f.expr(x.Expression))
-		if field, ok := tlsUnwrapParentheses(x.Expression).(*java.FieldAccess); ok && x.Operator.Element == golang.AddressOf && isTlsCallbackField(field) {
-			f.hold(f.expr(field.Target), "address of verification callback escapes field-write analysis")
+		if field, ok := tlsUnwrapParentheses(x.Expression).(*java.FieldAccess); ok && x.Operator.Element == golang.AddressOf {
+			f.callbackAccess(field, "address of verification callback escapes field-write analysis")
 		}
 	case *java.Parentheses:
 		f.link(n, f.expr(x.Tree.Element))
@@ -274,6 +307,98 @@ func (f *tlsFlow) VisitCompilationUnit(c *golang.CompilationUnit, p any) java.J 
 	}
 	return f.GoVisitor.VisitCompilationUnit(c, p)
 }
+
+func (f *tlsFlow) connectConfigTypes(a, b java.JavaType) {
+	// Interfaces erase the concrete type; sharing an interface does not make
+	// two implementations representations of the same configuration.
+	if !tlsConcreteType(a) || !tlsConcreteType(b) {
+		return
+	}
+	f.typeEdges[a] = append(f.typeEdges[a], b)
+	f.typeEdges[b] = append(f.typeEdges[b], a)
+}
+
+func tlsConcreteType(t java.JavaType) bool {
+	switch x := t.(type) {
+	case *java.JavaTypeClass:
+		return x.Kind != "Interface"
+	case *java.JavaTypeParameterized:
+		return tlsConcreteType(x.Type)
+	case *java.JavaTypeShallowClass:
+		return isTlsConfigurationType(t)
+	}
+	return false
+}
+
+func (f *tlsFlow) VisitTypeDecl(d *golang.TypeDecl, p any) java.J {
+	if d.Name != nil && d.Definition != nil {
+		f.connectConfigTypes(d.Name.Type, matcher.TypeOfExpression(d.Definition))
+	}
+	return f.GoVisitor.VisitTypeDecl(d, p)
+}
+
+func (f *tlsFlow) VisitTypeCast(c *java.TypeCast, p any) java.J {
+	var target java.JavaType
+	if c.Clazz != nil {
+		target = matcher.TypeOfExpression(c.Clazz.Tree.Element)
+	}
+	source := matcher.TypeOfExpression(c.Expr)
+	if matcher.GetFullyQualifiedName(source) == "unsafe.Pointer" || matcher.GetFullyQualifiedName(target) == "unsafe.Pointer" {
+		f.hold(f.expr(c), "configuration crosses an unsafe pointer conversion")
+	} else if tlsUnresolvedConversionType(source) || tlsUnresolvedConversionType(target) {
+		f.hold(f.expr(c), "conversion has incomplete configuration type attribution")
+	} else {
+		f.connectConfigTypes(source, target)
+	}
+	return f.GoVisitor.VisitTypeCast(c, p)
+}
+
+func tlsUnresolvedConversionType(t java.JavaType) bool {
+	if t == nil || java.IsUnknown(t) {
+		return true
+	}
+	switch x := t.(type) {
+	case *java.JavaTypeGenericTypeVariable:
+		return true
+	case *java.JavaTypeShallowClass:
+		return !isTlsConfigurationType(t)
+	case *java.JavaTypeParameterized:
+		return tlsUnresolvedConversionType(x.Type)
+	}
+	return false
+}
+
+func (f *tlsFlow) callbackAccess(field *java.FieldAccess, reason string) {
+	if field.Name.Element == nil || (field.Name.Element.Name != "VerifyConnection" && field.Name.Element.Name != "VerifyPeerCertificate") {
+		return
+	}
+	types := []java.JavaType{matcher.TypeOfExpression(field.Target)}
+	if binding := field.Name.Element.FieldType; binding != nil {
+		types = append(types, binding.Owner)
+	}
+	switch target := tlsUnwrapParentheses(field.Target).(type) {
+	case *java.Identifier:
+		if target.FieldType != nil {
+			types = append(types, target.FieldType.Type)
+		}
+	case *java.FieldAccess:
+		if target.Name.Element != nil && target.Name.Element.FieldType != nil {
+			types = append(types, target.Name.Element.FieldType.Type)
+		}
+	}
+	target := f.expr(field.Target)
+	knownOwner := false
+	for _, t := range types {
+		if t != nil && !java.IsUnknown(t) {
+			knownOwner = true
+			break
+		}
+	}
+	if !knownOwner {
+		f.hold(target, "verification callback owner has incomplete type attribution")
+	}
+	f.callbacks = append(f.callbacks, tlsCallbackAccess{types: types, target: target, reason: reason})
+}
 func (f *tlsFlow) VisitGoMethodDeclaration(m *golang.MethodDeclaration, p any) java.J {
 	f.hold(f.node(m.Declaration.ID), "method result may escape through interface dispatch")
 	for _, r := range m.Receiver.Elements {
@@ -359,6 +484,9 @@ func tlsCompositeFieldKey(c *golang.Composite, key java.Expression) bool {
 	return false
 }
 func (f *tlsFlow) assignment(lhs, rhs java.Expression) {
+	if field, ok := tlsUnwrapParentheses(lhs).(*java.FieldAccess); ok && !isPredeclared(rhs, "nil") {
+		f.callbackAccess(field, "custom verification callback assigned to configuration")
+	}
 	if field, ok := tlsUnwrapParentheses(lhs).(*java.FieldAccess); ok && isTlsCallbackField(field) {
 		if !isPredeclared(rhs, "nil") {
 			f.hold(f.expr(field.Target), "custom verification callback assigned to configuration")

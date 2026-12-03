@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/parser"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
@@ -44,5 +46,97 @@ func TestTlsNamedTypesWithoutCallbacks(t *testing.T) {
 			nativeCheck(t, src)
 			verifyTransformation(t, parse(t, "config.go", src), strings.ReplaceAll(src, "InsecureSkipVerify:true", "InsecureSkipVerify:!true"))
 		})
+	}
+}
+
+func TestTlsDefinedConfigAcrossFiles(t *testing.T) {
+	source := `package fixture
+import (
+ "crypto/tls"
+ "crypto/x509"
+)
+func verify([][]byte,[][]*x509.Certificate)error{return nil}
+func config()*tls.Config{
+ cfg:=&tls.Config{InsecureSkipVerify:true}
+ d:=(*second)(cfg)
+ d.VerifyPeerCertificate=verify
+ return cfg
+}
+`
+	declaration := "package fixture\nimport \"crypto/tls\"\ntype first tls.Config\ntype second first\n"
+	nativeCheck(t, source+"type first tls.Config\ntype second first\n")
+	for _, reversed := range []bool{false, true} {
+		files := []parser.FileInput{{Path: "config.go", Content: source}, {Path: "types.go", Content: declaration}}
+		if reversed {
+			files[0], files[1] = files[1], files[0]
+		}
+		units, err := parser.NewGoParser().ParsePackage(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := editAll(units...)
+		for i, cu := range units {
+			if out[i] != cu || printer.Print(cu) != files[i].Content {
+				t.Fatal("cross-file defined callback changed")
+			}
+		}
+	}
+}
+
+func TestTlsInterfaceConversionKeepsDistinctRepresentations(t *testing.T) {
+	src := `package fixture
+import "crypto/tls"
+type holder struct{c *tls.Config;VerifyConnection func(tls.ConnectionState)error}
+func verify(tls.ConnectionState)error{return nil}
+func config()*tls.Config{
+ cfg:=&tls.Config{InsecureSkipVerify:true}
+ h:=holder{c:cfg}
+ x:=any(cfg);y:=any(h);_,_=x,y
+ h.VerifyConnection=verify
+ return cfg
+}
+`
+	nativeCheck(t, src)
+	verifyTransformation(t, parse(t, "config.go", src), strings.ReplaceAll(src, "InsecureSkipVerify:true", "InsecureSkipVerify:!true"))
+}
+
+type missingCallbackOwner struct{ visitor.GoVisitor }
+
+func (v *missingCallbackOwner) VisitFieldAccess(f *java.FieldAccess, p any) java.J {
+	f = v.GoVisitor.VisitFieldAccess(f, p).(*java.FieldAccess)
+	if f.Name.Element.Name != "VerifyConnection" {
+		return f
+	}
+	target, ok := f.Target.(*java.ArrayAccess)
+	if !ok {
+		return f
+	}
+	out, name, receiver := *f, *f.Name.Element, *target
+	name.FieldType = nil
+	receiver.Type = nil
+	out.Name.Element = &name
+	out.Target = &receiver
+	return &out
+}
+
+func TestTlsMissingCallbackOwnerHolds(t *testing.T) {
+	src := `package fixture
+import "crypto/tls"
+func verify(tls.ConnectionState)error{return nil}
+func config()*tls.Config{
+ cfg:=&tls.Config{InsecureSkipVerify:true}
+ configs:=[]*tls.Config{cfg}
+ configs[0].VerifyConnection=verify
+ return cfg
+}
+`
+	nativeCheck(t, src)
+	cu := parse(t, "config.go", src)
+	partial := visitor.Init(&missingCallbackOwner{}).Visit(cu, nil).(*golang.CompilationUnit)
+	if printer.Print(partial) != src {
+		t.Fatal("erasing attribution changed source")
+	}
+	if edit(partial) != partial {
+		t.Fatal("missing callback owner attribution permitted repair")
 	}
 }

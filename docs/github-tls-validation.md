@@ -14,7 +14,9 @@ inline callback context. The audit never edits source.
 
 `EnforceTlsVerification` scans every loaded file before editing. It follows
 compiler binding identities through aliases, value copies, `Clone`, direct helper
-arguments and factory returns. A possible custom callback or unknown escape holds
+arguments, factory returns and defined-type conversions. Callback-field writes
+and address escapes are resolved after all files contribute type relationships.
+A possible custom callback or unknown escape holds
 the configuration. The analysis conservatively joins flows across branches,
 loops and repeated calls; it does not infer execution order. Exported functions,
 indirect calls, anonymous functions and unsupported contexts may therefore hold
@@ -112,13 +114,12 @@ dynamic/unresolved and two were user bindings. These persisted trees lack the
 predeclared binding evidence required for repair; their findings differ from fresh
 source because vendor coverage and project dependency attribution differ.
 
-The earlier scanning revision was installed as
-`v0.44.1-0.20261203082134-bf4b8084f0b0` in CLI 4.14.4. Repair run
-`20261203083513-Tytmh` completed all 86 working-set repositories with no source
-edits; audit run `20261203084202-7I52J` returned the same seventeen rows.
-These runs predate the named-carrier fixes and SDK update. The current revision
-passes the full library check and both fresh-source probes above; independent
-review and a persisted-LST rerun are pending, so this PR remains draft.
+The SDK revision `53ad1c9` was installed in CLI 4.14.4. Repair run
+`20261203092038-L7QG9` completed all 86 working-set repositories with no source
+edits; audit run `20261203092737-zFaYn` returned the same seventeen rows.
+These runs predate the defined-type conversion fix. The current revision passes
+the full library check and both fresh-source probes above; independent review
+and a persisted-LST rerun are pending, so this PR remains draft.
 
 The standard-library [Config documentation](https://pkg.go.dev/crypto/tls#Config)
 describes custom verification callbacks and their interaction with
