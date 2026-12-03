@@ -1,67 +1,48 @@
-# GitHub TLS recipe validation, 2026-12-02
+# GitHub TLS recipe validation, 2026-12-03
 
-The tenant organization is `ALL/Major Tech Companies/GitHub` (264 repositories).
-No consumer changes were delivered. The original and revised results below use
-different parser versions and deliberately distinguish persisted LSTs from fresh
-source parsing.
+This draft repairs proven TLS settings and reports settings that require review.
+No consumer changes have been delivered. A setting named `InsecureSkipVerify`
+does not by itself establish an exploitable vulnerability, and an explicit
+insecure-mode option remains an application policy decision.
 
-## Discovery and original behavior
+## Current behavior
 
-[Saved search](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202080347-UhGZJ)
-for `lang:go InsecureSkipVerify select:file` found 32 files in nine repositories,
-including vendored dependencies and references that only read the field. Search
-covered 247 of 264 repositories; seventeen were unavailable to indexed search.
+`AuditTlsVerification` inventories attributed TLS literal fields and assignments,
+including parallel assignments and tuple values whose individual values are
+unknown. Rows retain written source, binding certainty, test/vendor role and
+inline callback context. The audit never edits source.
 
-[The original v0.36.0 recipe run](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202080824-81GpP)
-changed four files in four repositories, with zero repository errors:
+`EnforceTlsVerification` scans every loaded file before editing. It follows
+compiler binding identities through aliases, value copies, `Clone`, direct helper
+arguments and factory returns. A possible custom callback or unknown escape holds
+the configuration. The analysis conservatively joins flows across branches,
+loops and repeated calls; it does not infer execution order. Exported functions,
+indirect calls, anonymous functions and unsupported contexts may therefore hold
+configurations that an application-specific analysis could prove safe.
 
-- `github/gh-ost/go/mysql/connection_test.go`: a test configuration.
-- `github/cosmo/router-tests/security/tls_test.go`: three test configurations.
-- `github/gh-actions-lock/internal/ghapi/retry.go`: an integration-test insecure-mode path.
-- `github/codeql-action-sync-tool/cmd/root.go`: the explicit `--insecure` option.
+The editor requires an attributed `crypto/tls.Config` literal and a proven
+predeclared `true`. It preserves test and vendor files and emits
+`ConfigurationHolds` rows explaining declined eligible repairs. Independent
+callback-free configurations still change in positive regression tests, including
+known `crypto/tls` consumers. The replacement is `!true`, avoiding a reference to
+a potentially shadowed `false`.
 
-These results do not establish exploitable vulnerabilities. The test-file example
-is recorded as `tls-test-and-binding-safety` in `io.moderne.RecipeIssues` on the
-[source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN).
+The SDK remains the public pseudo-version
+`v0.0.44-0.20261202142829-41aa2c04f47f`, with no local replacement or Go workspace.
+It uses predeclared-identifier markers. The latest upstream revision of
+[the constant-binding PR](https://github.com/openrewrite/rewrite/pull/10236)
+instead represents this evidence through owner and flags; updating this dependency
+must update the guard and its tests together. Older persisted LSTs lacking the
+required evidence are inventoried but are not automatically repaired.
 
-## Recipe and parser changes
+## Source coverage
 
-`AuditTlsVerification` reports typed TLS literal fields and assignments, their
-written value, binding certainty, test role, vendored origin and custom callbacks.
-It makes no source edits. Callback presence is context, not proof of safe checking.
-
-`EnforceTlsVerification` now requires an attributed `crypto/tls.Config` and a
-proven predeclared `true`. It skips Go test files, vendored dependencies, custom
-callbacks and unresolved/dynamic values. It changes `true` to `!true`: introducing
-the name `false` would be unsafe where that name is shadowed. A native Go execution
-with `const false = 1 == 1` prints `true true false` for the original value, old
-replacement and new replacement respectively.
-
-The SDK is pinned to public commit `41aa2c04f47f`
-(`v0.0.44-0.20261202142829-41aa2c04f47f`) from
-[openrewrite/rewrite PR 10236](https://github.com/openrewrite/rewrite/pull/10236),
-rebased onto main `6a30d814b`. It retains constant bindings and marks references proven by the type checker to
-belong to the predeclared universe. Older LSTs need rebuilding before automatic
-repair can use this evidence. The existing AWS format-string helper now checks the
-`Final` flag because an attributed identifier can be a constant; its existing
-constant-format regression continues to pass unchanged.
-
-This SDK also contains the upstream captured-variable identity fix needed by
-[the guarded ReadDir migration](https://github.com/moderneinc/recipes-go/pull/124).
-Both recipe drafts use this same public SDK: a later pseudo-version from a different
-branch alone would not prove that both features are present. No local replacement,
-Go workspace, upstream tag or release is needed. The public module archive has
-593 files, all byte-identical to the source checkout; its module tree also matches
-the previously tested combined SDK exactly.
-
-## Fresh source comparison
-
-The nine repositories were synced from the saved search. A native SDK harness
-grouped the 32 matching files with same-package siblings: 457 input files in 25
-package groups. It resolved standard-library imports and same-package declarations;
-it did not install or fully resolve every third-party dependency. All 32 target
-files round-tripped. This is targeted TLS analysis, not a complete build of nine
-repositories.
+[The saved TLS search](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202080347-UhGZJ)
+found 32 matching files in nine repositories. It covered 247 of the tenant's 264
+repositories; seventeen were unavailable to indexed search. The current source
+harness includes every saved-search match and its build-selected package siblings:
+456 inputs in 25 package groups. Imports resolve through the standard-library
+importer, so this harness does not establish complete third-party attribution.
 
 | Repository | Revision | Matching files |
 | --- | --- | ---: |
@@ -75,76 +56,61 @@ repositories.
 | github/gh-actions-lock | 51e225430bcfc2a0fd314efe2c24072dcf57f24e | 1 |
 | github/gh-aw-mcpg | 3032c964d52d418811d3c5480b0258fff852f3d5 | 1 |
 
-The audit produced 30 typed settings across seven repositories: fifteen in
-repository source and fifteen in vendored source. Eighteen values were proven
-predeclared true, three false, five user bindings, and four dynamic or unresolved.
-Four settings were in Go test files. The other two repositories contain only
-reads, assertions or comments, so correctly produce no settings rows.
+All 32 target outcomes pass round-trip, input-immutability and unchanged-identity
+checks. The audit still yields 30 settings across seven repositories: fifteen in
+repository source and fifteen vendored; eighteen predeclared true, three false,
+five user bindings and four dynamic/unresolved. Four settings are in test files.
+The other two repositories contain only reads, assertions or comments.
 
-The revised repair changes two repository files: the same insecure-mode paths in
-gh-actions-lock and codeql-action-sync-tool listed above. All test and vendored
-settings remain unchanged. Both outputs pass native Go syntax parsing, SDK
-round-tripping and a second recipe application. These remain policy decisions for
-review: successful compilation does not make changing an explicit insecure option
-appropriate for every deployment.
+The scanning repair emits **zero changes**, replacing the earlier preview of two
+consumer edits. Its two holds are `codeql-action-sync-tool/cmd/root.go` (a call
+has no compiler binding) and `gh-actions-lock/internal/ghapi/retry.go` (a call
+result has unknown configuration provenance). Earlier consumer build/test results
+and combined recipe sweeps predate this scanner and do not validate its decisions.
 
-Both consumers pass `go build ./...` before and after the actual emitted patches,
-and `go test ./... -count=1 -timeout 5m` after them, in isolated worktrees on
-Go 1.27.4. The CLI build resolver reported no supported build tool for these
-repositories, so native Go commands were used. The test suites passing does not
-prove they cover the insecure-mode behavior.
+## Native dependency attribution
 
-## Library validation
+A second probe runs `go list -export -deps -json ./...` with `GOWORK=off` and
+`GOFLAGS=-mod=readonly` in those two unchanged consumers. It supplies the resulting
+compiler export archives to the parser, parses each package and scans all loaded
+repository units before editing. This covers the selected non-test Go build;
+other platforms, build tags and test packages are outside this probe.
 
-The committed Go module was installed in CLI 4.14.2 as
-`github.com/moderneinc/recipes-go@v0.43.1-0.20261202085102-3aa5b6416c5a`.
-Both recipes then ran locally over all 56 repositories in the source working set:
+| Repository | Packages | Source files | Repair outcome |
+| --- | ---: | ---: | --- |
+| gh-actions-lock | 19 | 96 | Held: call result has unknown configuration provenance |
+| codeql-action-sync-tool | 11 | 17 | Held: unresolved or anonymous function boundary |
 
-- Audit run `20261202085235-rKe7p`: seventeen settings rows in six repositories,
-  zero source edits. Fifteen values were dynamic/unresolved and two were user
-  bindings; the older LSTs have no proven predeclared boolean markers.
-- Repair run `20261202085504-Z6rSD`: all 56 complete, zero source edits. The binding
-  guard correctly declines repair until those LSTs are rebuilt.
-
-The persisted and native row counts have different coverage: the native harness
-includes vendor source omitted from the loaded LSTs, but its limited importer
-misses two vitess-gh assignments that the persisted project attribution resolves.
-Fresh parsing alone does not guarantee complete type attribution.
-
-The fresh native findings are published as `io.moderne.GoTlsAudit` (thirty rows
-in seven repositories), with `io.moderne.GoTlsValidation` provenance (nine rows,
-one per repository), on the
-[source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN).
-They are git-note tables from the native validation, rather than a cloud run of the
-new module. Read them with:
+All files round-trip and retain their original tree identity. Both settings are
+attributed predeclared true; neither produces an edit. Complete dependency exports
+therefore remove one missing-binding diagnosis but do not prove callback absence.
+The source changeset publishes these two results as
+`io.moderne.GoTlsConfigurationHolds`, including the recipe revision and scope.
+They are analysis notes from the native probe, not a cloud recipe run:
 
 ```sh
-mod study moderne://changeset/20261202072527-NshQN --data-table io.moderne.GoTlsAudit
-mod study moderne://changeset/20261202072527-NshQN --data-table io.moderne.GoTlsValidation
+mod study moderne://changeset/20261202072527-NshQN \
+  --data-table io.moderne.GoTlsConfigurationHolds
 ```
 
-- The canonical `./gradlew build` passes, including native build, the complete
-  default test suite, and license checks. Twenty-nine gated tests are skipped.
-- All fourteen targeted TLS tests pass, covering unrelated structs/map keys,
-  shadowed booleans, aliases/elided literals, comments, custom callbacks, tests,
-  vendored paths, assignment auditing and data tables.
-- `TestRewrittenTreesStayAttributed` and `TestNoChangeMeansSamePointer` pass.
-- `REALWORLD_REPOS=1 go test ./tests/ -run '^TestParseRealRepos$' -count=1 -v -timeout 60m`
-  sweeps all 280 registered recipes over nineteen pinned upstream repositories:
-  1,372 files parse, eleven are excluded by build constraints, no parse failures,
-  recipe panics or unusable outputs. This sweep checks parse/print behavior, not
-  compilation or behavioral correctness of every recipe output.
+## Library and persisted-LST checks
 
-The TLS API permits custom verification callbacks with `InsecureSkipVerify`;
-see the [standard-library Config documentation](https://pkg.go.dev/crypto/tls#Config).
+The integrated scanner passes CLI-resolved compile/check commands and the native
+Go build and default suite. Native TLS regressions verify accepting and rejecting
+custom certificate callbacks, with before/after source and compiler checks.
+Attribution and no-change-pointer gates pass. Twenty-nine environment-gated tests
+are skipped. These tests cover both legitimate repair and conservative holds.
 
+The preceding assignment-audit revision ran over all 86 working-set repositories:
+seventeen audit rows in six repositories, zero source edits. Fifteen values were
+dynamic/unresolved and two were user bindings. These persisted trees lack the
+predeclared binding evidence required for repair; their findings differ from fresh
+source because vendor coverage and project dependency attribution differ.
 
-## Shared public SDK verification
-
-With `GOWORK=off`, the canonical `./gradlew build` passes 1,356 test/subtest
-events with 29 gated skips. Both required attribution and no-change identity
-gates pass. The sweep of all 280 registered recipes over 19 pinned upstream
-repositories has 1,372 successful parses, 11 build-constrained files and zero
-failures. Dependency inspection confirms the downloaded module cache directory
-and no replacement. The TLS and ReadDir drafts have identical `go.mod` and
-`go.sum` files, so neither draft's dependency update drops the other's SDK fix.
+The scanning revision was installed as
+`v0.44.1-0.20261203082134-bf4b8084f0b0` in CLI 4.14.4. Repair run
+`20261203083513-Tytmh` completed all 86 working-set repositories with no source
+edits. The audit rerun and independent review remain in progress; the draft is
+not yet approved for merging. The standard-library
+[Config documentation](https://pkg.go.dev/crypto/tls#Config) describes custom
+verification callbacks and their interaction with `InsecureSkipVerify`.
