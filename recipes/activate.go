@@ -186,6 +186,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&style.AvoidLabel{}, golang, codeQuality, styleCategory)
 	r.Register(&style.SimplifyComplexSwitch{}, golang, codeQuality, styleCategory)
 	r.Register(&style.RemoveDeprecatedRandSeed{}, golang, codeQuality, styleCategory)
+	r.Register(&style.AuditGlobalRandomSeeding{}, golang, codeQuality, styleCategory)
 	r.Register(&style.EnforceTlsVerification{}, golang, codeQuality, styleCategory)
 	r.Register(&style.UseParameterizedSqlQuery{}, golang, codeQuality, styleCategory)
 	r.Register(&style.UseRestrictiveFilePermissions{}, golang, codeQuality, styleCategory)
