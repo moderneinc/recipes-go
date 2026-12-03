@@ -6,6 +6,7 @@ package simplification
 
 import (
 	"fmt"
+	"path"
 	"strconv"
 	"strings"
 
@@ -28,16 +29,18 @@ func (r *PreferSlicesSort) DisplayName() string { return "Prefer slices.Sort ove
 func (r *PreferSlicesSort) Description() string {
 	return "Replace typed sort.Ints, sort.Strings, and sort.Float64s calls with slices.Sort in modules declaring Go 1.21 or later. Preserve older/unknown modules and generated, vendored or testdata sources. Supply explicit type arguments for untyped nil and preserve arguments and comments. The sort helpers themselves are not deprecated."
 }
-func (r *PreferSlicesSort) Tags() []string                            { return []string{"cleanup", "simplification"} }
-func (r *PreferSlicesSort) InitialValue(*recipe.ExecutionContext) any { return newGoModuleVersions() }
+func (r *PreferSlicesSort) Tags() []string { return []string{"cleanup", "simplification"} }
+func (r *PreferSlicesSort) InitialValue(*recipe.ExecutionContext) any {
+	return &slicesSortState{versions: newGoModuleVersions(), packages: map[string]map[string]bool{}}
+}
 func (r *PreferSlicesSort) Scanner(acc any) recipe.TreeVisitor {
-	return visitor.Init(&goModuleScanner{acc: acc.(*goModuleVersions)})
+	return visitor.Init(&slicesSortScanner{state: acc.(*slicesSortState)})
 }
 func (r *PreferSlicesSort) Editor() recipe.TreeVisitor {
-	return r.EditorWithData(newGoModuleVersions())
+	return r.EditorWithData(r.InitialValue(nil))
 }
 func (r *PreferSlicesSort) EditorWithData(acc any) recipe.TreeVisitor {
-	return visitor.Init(&slicesSortVisitor{versions: acc.(*goModuleVersions)})
+	return visitor.Init(&slicesSortVisitor{state: acc.(*slicesSortState)})
 }
 
 var slicesSortArg = template.Expr("slicesSortArg")
@@ -59,17 +62,18 @@ type slicesSortNames struct {
 
 func (v *slicesSortNames) VisitIdentifier(id *java.Identifier, p any) java.J {
 	v.names[id.Name] = true
-	if id.FieldType != nil {
+	if id.FieldType != nil || !matcher.IsOfClassType(id.Type, "slices") {
 		v.bound[id.Name] = true
 	}
 	return id
 }
 
+// Import aliases are declarations of the package itself, not shadowing bindings.
+func (v *slicesSortNames) VisitImport(imp *java.Import, p any) java.J { return imp }
+
 // Choose a file-wide fresh qualifier, or reuse an existing import only when it
 // has no visible local bindings. Dot imports require separate usage analysis.
-func slicesSortQualifier(cu *golang.CompilationUnit) (string, bool) {
-	inv := &slicesSortNames{names: map[string]bool{}, bound: map[string]bool{}}
-	visitor.Init(inv).Visit(cu, nil)
+func slicesSortQualifier(cu *golang.CompilationUnit, inv *slicesSortNames) (string, bool) {
 	existing := ""
 	if cu.Imports != nil {
 		for _, rp := range cu.Imports.Elements {
@@ -104,20 +108,27 @@ func slicesSortQualifier(cu *golang.CompilationUnit) (string, bool) {
 
 type slicesSortVisitor struct {
 	visitor.GoVisitor
-	versions           *goModuleVersions
+	state              *slicesSortState
+	visibleNames       map[string]bool
 	qualifier          string
 	addImport, changed bool
 }
 
 func (v *slicesSortVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
-	if _, reason := v.versions.atLeast(cu.SourcePath, 21); reason != "" {
+	if _, reason := v.state.versions.atLeast(cu.SourcePath, 21); reason != "" {
 		return cu
 	}
 	path := "/" + strings.ReplaceAll(cu.SourcePath, "\\", "/")
 	if strings.Contains(path, "/vendor/") || strings.Contains(path, "/testdata/") || httpContextGenerated(cu) {
 		return cu
 	}
-	v.qualifier, v.addImport = slicesSortQualifier(cu)
+	inv := &slicesSortNames{names: map[string]bool{}, bound: map[string]bool{}}
+	visitor.Init(inv).Visit(cu, nil)
+	for name := range v.state.packages[slicesSortPackage(cu)] {
+		inv.names[name] = true
+	}
+	v.visibleNames = inv.names
+	v.qualifier, v.addImport = slicesSortQualifier(cu, inv)
 	if v.qualifier == "" {
 		return cu
 	}
@@ -149,6 +160,10 @@ func (v *slicesSortVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p a
 	arg := mi.Arguments.Elements[0].Element
 	tmpl := slicesSortTemplate
 	if slicesSortNil(arg) {
+		element := map[string]string{"Ints": "int", "Strings": "string", "Float64s": "float64"}[mi.Name.Name]
+		if v.visibleNames[element] {
+			return mi
+		}
 		tmpl = slicesSortNilTemplates[mi.Name.Name]
 	}
 	next, ok := tmpl.Instantiate(template.NewMatchResult().Bind(slicesSortArg, arg)).(*java.MethodInvocation)
@@ -182,4 +197,65 @@ func slicesSortNil(expr java.Expression) bool {
 	}
 	id, ok := expr.(*java.Identifier)
 	return ok && id.Name == "nil" && id.FieldType == nil
+}
+
+// Package declarations in every scanned sibling file participate in choosing a
+// new import name. File-local names are considered separately by the editor.
+type slicesSortState struct {
+	versions *goModuleVersions
+	packages map[string]map[string]bool
+}
+type slicesSortScanner struct {
+	visitor.GoVisitor
+	state *slicesSortState
+}
+
+func slicesSortPackage(cu *golang.CompilationUnit) string {
+	name := ""
+	if cu.PackageDecl != nil {
+		name = cu.PackageDecl.Element.Name
+	}
+	return path.Dir(strings.ReplaceAll(cu.SourcePath, "\\", "/")) + ":" + name
+}
+func (v *slicesSortScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
+	return (&goModuleScanner{acc: v.state.versions}).VisitGoMod(gm, p)
+}
+func (v *slicesSortScanner) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
+	key := slicesSortPackage(cu)
+	names := v.state.packages[key]
+	if names == nil {
+		names = map[string]bool{}
+		v.state.packages[key] = names
+	}
+	for _, stmt := range cu.Statements {
+		slicesSortPackageNames(stmt.Element, names)
+	}
+	return cu
+}
+func slicesSortPackageNames(stmt java.Statement, names map[string]bool) {
+	switch n := stmt.(type) {
+	case *java.MethodDeclaration:
+		if n.Name != nil {
+			names[n.Name.Name] = true
+		}
+	case *java.VariableDeclarations:
+		for _, rp := range n.Variables {
+			names[rp.Element.Name.Name] = true
+		}
+	case *golang.TypeDecl:
+		if n.Name != nil {
+			names[n.Name.Name] = true
+		}
+		if n.Specs != nil {
+			for _, rp := range n.Specs.Elements {
+				slicesSortPackageNames(rp.Element, names)
+			}
+		}
+	case *golang.DeclarationBlock:
+		if n.Specs != nil {
+			for _, rp := range n.Specs.Elements {
+				slicesSortPackageNames(rp.Element, names)
+			}
+		}
+	}
 }

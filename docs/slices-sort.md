@@ -17,7 +17,10 @@ inference. The replacement carries fresh compiler-derived method attribution.
 
 Aliased `sort` imports are supported. An existing unshadowed `slices` alias is
 reused, otherwise a fresh qualifier avoids identifiers already in the file.
-Dot imports and a visibly shadowed existing `slices` qualifier are held.
+All scanned sibling package declarations participate in choosing a new import name.
+Dot imports and an existing `slices` qualifier shadowed by a variable, type,
+type alias or type parameter are held. A nil call is held when its required
+built-in type name is shadowed in the file or package.
 Function values and other `sort` calls stay unchanged, retaining their import.
 A file with no supported call is returned unchanged.
 
