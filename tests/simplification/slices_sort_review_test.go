@@ -150,6 +150,9 @@ func TestReviewSlicesSortModuleLifecycle(t *testing.T) {
 		{"old", "1.20", "", "main.go", false},
 		{"nested-unknown", "1.27", "missing", "child/main.go", false},
 		{"nested-old", "1.27", "1.20", "child/main.go", false},
+		{"one-letter-old", "1.27", "1.20", "a/main.go", false},
+		{"one-letter-unknown", "1.27", "missing", "a/main.go", false},
+		{"one-letter-new", "1.20", "1.21", "a/main.go", true},
 		{"nested-new", "1.20", "1.21", "child/main.go", true},
 		{"sibling-prefix", "1.21", "1.20", "childish/main.go", true},
 		{"vendor", "1.27", "", "vendor/x/main.go", false},
@@ -172,7 +175,11 @@ func TestReviewSlicesSortModuleLifecycle(t *testing.T) {
 				if m.version != "" && m.version != "missing" {
 					text += "\ngo " + m.version + "\n"
 				}
-				gm, err := parser.ParseGoModFile(m.path, text)
+				modPath := m.path
+				if m.path == "child/go.mod" && strings.HasPrefix(c.file, "a/") {
+					modPath = "a/go.mod"
+				}
+				gm, err := parser.ParseGoModFile(modPath, text)
 				require.NoError(t, err)
 				require.Same(t, gm, scanner.Visit(gm, ctx))
 			}
