@@ -177,6 +177,50 @@ needed. No active push is needed for the Go side —
 once the tag exists on GitHub, `mod config recipes go install
 github.com/moderneinc/recipes-go@vX.Y.Z` resolves it.
 
+## OS existence checks and wrapped errors
+
+`org.openrewrite.golang.codequality.PreferErrorsIsForOsCheck` modernizes resolved
+standard-library `os.IsNotExist(err)` / `os.IsExist(err)` calls to
+`errors.Is(err, os.ErrNotExist)` / `errors.Is(err, os.ErrExist)`. This is an
+intentional behavior change: it recognizes wrapped errors and may invoke a
+custom `Is(error) bool` method, including its side effects. The old functions
+are **not deprecated**, and this is not a behavior-preserving cleanup.
+
+The recipe retains the existing `os` import binding, including safe aliases and
+dot imports. It does not introduce `io/fs`: the `os` sentinels are the same
+values as their `io/fs` counterparts on newer Go, and `errors.Is` with the `os`
+sentinels is available in Go 1.13. See the [Go 1.13 os source](https://github.com/golang/go/blob/go1.13.15/src/os/error.go),
+[Go 1.13 errors source](https://github.com/golang/go/blob/go1.13.15/src/errors/wrap.go),
+and [current os source](https://go.dev/src/os/error.go).
+
+Eligibility comes from the nearest supplied `go.mod`, using normalized source
+paths and its actual `go` directive, never the host toolchain. A present module
+without that directive implies Go 1.16 according to the
+[Go module reference](https://go.dev/ref/mod#go-mod-file-go). Missing, unparsed,
+conflicting or pre-1.13 owning module evidence holds the call. `go.mod` is never
+changed. Supply all module boundaries and package files, including build variants,
+for complete analysis; the recipe cannot discover files omitted from its input.
+
+Standard `errors` imports are introduced or reused only when their binding is
+safe. Local/package collisions, `pkg/errors` under the needed name, dot/blank
+`errors` imports, partial attribution, and ambiguous dot-imported sentinels are
+held. The bounded guard reserves conflicting identifiers throughout all supplied
+files in the package, including other functions and build variants, so it may
+hold a call even when a more precise lexical-scope analysis would permit it.
+It does not rename user bindings or add a second alias to evade a conflict.
+`PreferErrorsIsForOsCheck$Impact` records each candidate's module evidence,
+rewrite/hold decision and reason. Definite unrelated methods are not candidates.
+
+Regression tests include module boundaries, import bindings, comments,
+argument evaluation, attribution, second-pass stability and native behavior.
+To repeat the native checks against downloaded Go installations without changing
+this module's toolchain or dependencies:
+
+```sh
+GO_ERRORS_IS_TOOLCHAINS=/path/to/go1.13.15/bin/go:/path/to/go1.15.15/bin/go:go \
+  go test ./tests/simplification -run TestOsChecksNative -count=1 -v
+```
+
 ## Licensing
 
 This project is licensed under the Moderne Proprietary License. Only for use by Moderne customers under the terms of a commercial contract.
