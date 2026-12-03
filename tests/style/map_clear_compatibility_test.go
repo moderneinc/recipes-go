@@ -215,3 +215,18 @@ func mapClearTypes(cu *golang.CompilationUnit) []string {
 	visitor.Init(v).Visit(cu, nil)
 	return v.types
 }
+
+// Single-file attribution resolves the builtin when a shadowing package
+// declaration lives in another file. The scan must reconcile that context.
+func TestMapClearSiblingDelete(t *testing.T) {
+	cu, e := parser.NewGoParser().Parse("f.go", mapClearSource(t, `package p;func f(m map[string]int){for k:=range m{delete(m,k)}}`))
+	require.NoError(t, e)
+	for _, decl := range []string{"func delete(map[string]int,string){}", "var delete = func(map[string]int,string){}", "var (delete = func(map[string]int,string){})"} {
+		sibling, e := parser.NewGoParser().Parse("s.go", "package p;"+decl)
+		require.NoError(t, e)
+		out, rows := applyMapClear(t, cu, map[string]string{"go.mod": "1.21"}, sibling)
+		require.Same(t, cu, out)
+		require.Len(t, rows, 1)
+		require.Contains(t, rows[0].Reason, "delete")
+	}
+}

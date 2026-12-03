@@ -37,7 +37,7 @@ func (r *FindMapRangeClear) DataTables() []recipe.DataTableDescriptor {
 	return []recipe.DataTableDescriptor{MapRangeClearTable.Descriptor()}
 }
 func (r *FindMapRangeClear) InitialValue(*recipe.ExecutionContext) any {
-	return &mapClearState{modules: map[string]string{}, packages: map[string]bool{}}
+	return &mapClearState{modules: map[string]string{}, packages: map[string]bool{}, deletePackages: map[string]bool{}}
 }
 func (r *FindMapRangeClear) Scanner(acc any) recipe.TreeVisitor {
 	return visitor.Init(&mapClearScanner{state: acc.(*mapClearState)})
@@ -63,8 +63,9 @@ var MapRangeClearTable = recipe.NewDataTable[MapRangeClearRow]("org.openrewrite.
 })
 
 type mapClearState struct {
-	modules  map[string]string
-	packages map[string]bool
+	modules        map[string]string
+	packages       map[string]bool
+	deletePackages map[string]bool
 }
 type mapClearScanner struct {
 	visitor.GoVisitor
@@ -90,29 +91,32 @@ func (v *mapClearScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 }
 func (v *mapClearScanner) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	for _, rp := range cu.Statements {
-		if mapClearDeclaration(rp.Element) {
+		if mapClearDeclaration(rp.Element, "clear") {
 			v.state.packages[mapClearPackage(cu)] = true
+		}
+		if mapClearDeclaration(rp.Element, "delete") {
+			v.state.deletePackages[mapClearPackage(cu)] = true
 		}
 	}
 	return cu
 }
-func mapClearDeclaration(s java.Statement) bool {
+func mapClearDeclaration(s java.Statement, name string) bool {
 	switch n := s.(type) {
 	case *java.MethodDeclaration:
-		return n.Name != nil && n.Name.Name == "clear"
+		return n.Name != nil && n.Name.Name == name
 	case *java.VariableDeclarations:
 		for _, rp := range n.Variables {
-			if rp.Element.Name.Name == "clear" {
+			if rp.Element.Name.Name == name {
 				return true
 			}
 		}
 	case *golang.TypeDecl:
-		if n.Name != nil && n.Name.Name == "clear" {
+		if n.Name != nil && n.Name.Name == name {
 			return true
 		}
 		if n.Specs != nil {
 			for _, rp := range n.Specs.Elements {
-				if mapClearDeclaration(rp.Element) {
+				if mapClearDeclaration(rp.Element, name) {
 					return true
 				}
 			}
@@ -120,7 +124,7 @@ func mapClearDeclaration(s java.Statement) bool {
 	case *golang.DeclarationBlock:
 		if n.Specs != nil {
 			for _, rp := range n.Specs.Elements {
-				if mapClearDeclaration(rp.Element) {
+				if mapClearDeclaration(rp.Element, name) {
 					return true
 				}
 			}
@@ -179,6 +183,7 @@ func (v *mapClearComments) VisitSpace(s java.Space, p any) java.Space {
 }
 
 type mapClearVisitor struct {
+	deleteShadowed bool
 	visitor.GoVisitor
 	state               *mapClearState
 	file, version, hold string
@@ -187,6 +192,7 @@ type mapClearVisitor struct {
 
 func (v *mapClearVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	v.file = cu.SourcePath
+	v.deleteShadowed = v.state.deletePackages[mapClearPackage(cu)]
 	v.version, v.hold = v.state.version(cu.SourcePath)
 	file := "/" + strings.ReplaceAll(cu.SourcePath, "\\", "/")
 	if strings.Contains(file, "/vendor/") || strings.Contains(file, "/testdata/") {
@@ -266,6 +272,9 @@ func (v *mapClearVisitor) inspect(loop *java.ForEachLoop, call *java.MethodInvoc
 	hold := func(s string) (string, string) { return s, key }
 	if v.hold != "" {
 		return hold(v.hold)
+	}
+	if v.deleteShadowed {
+		return hold("delete may be shadowed by a package declaration")
 	}
 	if call.MethodType == nil || matcher.GetFullyQualifiedName(call.MethodType.DeclaringType) != "builtin" || len(call.Arguments.Elements) != 2 {
 		return hold("delete is not an attributed builtin with two arguments")
