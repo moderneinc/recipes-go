@@ -11,6 +11,7 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	recipegolang "github.com/openrewrite/rewrite/rewrite-go/pkg/recipe/golang"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
@@ -46,6 +47,13 @@ func (r *PreferMinMaxBuiltin) EditorWithData(acc any) recipe.TreeVisitor {
 var minMaxMatchers = map[string]*matcher.MethodMatcher{
 	"Min": matcher.NewMethodMatcher("math Min(..)"),
 	"Max": matcher.NewMethodMatcher("math Max(..)"),
+}
+
+// Every eligible replacement has two float64 operands and a float64 result.
+// Let the compiler supply builtin flags and parameter metadata as well as types.
+var minMaxBuiltinTemplates = map[string]*template.GoTemplate{
+	"Min": template.ExpressionTemplate("min(minMaxValue, float64(0))").Context("var minMaxValue float64").Build(),
+	"Max": template.ExpressionTemplate("max(minMaxValue, float64(0))").Context("var minMaxValue float64").Build(),
 }
 
 type minMaxVisitor struct {
@@ -105,14 +113,16 @@ func (v *minMaxVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p any) 
 	if !matched || reason != "" || v.audit {
 		return mi
 	}
+	builtin, ok := minMaxBuiltinTemplates[mi.Name.Name].Instantiate(template.NewMatchResult()).(*java.MethodInvocation)
+	if !ok || builtin.MethodType == nil {
+		return mi
+	}
 	cp := *mi
 	cp.Select = nil
 	name := *mi.Name
 	name.Name = strings.ToLower(name.Name)
-	mt := *mi.MethodType
-	mt.Name, mt.DeclaringType = name.Name, lstutil.NamedType("builtin")
-	cp.MethodType = &mt
-	name.Type = &mt
+	cp.MethodType = builtin.MethodType
+	name.Type = builtin.MethodType
 	cp.Name = &name
 	v.changed = true
 	return &cp
