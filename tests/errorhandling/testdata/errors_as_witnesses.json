@@ -1,0 +1,176 @@
+{
+  "alias_errors": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\nimport stderr \"errors\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\t_ = stderr.New(\"x\")\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "alternate_bool": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, yes := err.(*E); yes {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "any_operand": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err any) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "basic": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t} else {\n\t\tfmt.Println(e == nil)\n\t}\n}\nfunc main() { f(&E{7}); f(fmt.Errorf(\"other\")) }\n"
+  },
+  "blank": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif _, ok := err.(*E); ok {\n\t\tfmt.Println(\"yes\")\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "blank_import": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\nimport _ \"errors\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "call_operand": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc get() error           { fmt.Println(\"get\"); return &E{7} }\nfunc main() {\n\tif e, ok := get().(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\n"
+  },
+  "comments": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\t// leading\n\tif e /*target*/, ok /*ok*/ := err. /*operand*/ (*E); /*assertion*/ ok /*condition*/ { // then\n\t\tfmt.Println(e.N)\n\t} else { // else\n\t\tfmt.Println(e)\n\t} // trailing\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "compact": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\nimport \"fmt\"\ntype E struct { N int }\nfunc(e *E) Error() string { return \"E\" }\nfunc f(err error) { if e, ok := err.(*E); ok { fmt.Println(e.N) } else { fmt.Println(e == nil) } }; func main(){ f(&E{7}); f(fmt.Errorf(\"other\")) }\n"
+  },
+  "custom_as": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\n\ntype W struct{}\n\nfunc (W) Error() string              { return \"W\" }\nfunc (W) As(target interface{}) bool { fmt.Println(\"custom As\"); *(target.(**E)) = &E{9}; return true }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t} else {\n\t\tfmt.Println(\"no\")\n\t}\n}\nfunc main() { f(W{}) }\n"
+  },
+  "dot_errors": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\nimport . \"errors\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\t_ = New(\"x\")\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "else_if": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif false {\n\t} else if e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "else_if_ok": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t} else if !ok {\n\t\tfmt.Println(\"else\")\n\t}\n}\nfunc main() { f(fmt.Errorf(\"other\")) }\n"
+  },
+  "else_if_outer": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t} else if e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "evaluation": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tfmt.Println(\"before\")\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t\terr = &E{8}\n\t\tfmt.Println(e.N)\n\t} else {\n\t\tfmt.Println(e == nil)\n\t}\n\tfmt.Println(\"after\")\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "field_operand": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc main() {\n\tx := struct{ Err error }{&E{7}}\n\tif e, ok := x.Err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\n"
+  },
+  "generic_error": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f[T error](err error) {\n\tif e, ok := err.(T); ok {\n\t\tfmt.Println(e)\n\t}\n}\nfunc main() { f[*E](&E{7}) }\n"
+  },
+  "generic_invalid": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f[T any](err error) {\n\tif e, ok := err.(T); ok {\n\t\tfmt.Println(e)\n\t} else {\n\t\tfmt.Println(\"no\")\n\t}\n}\nfunc main() { f[int](&E{7}) }\n"
+  },
+  "goto": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tgoto done\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\ndone:\n\tfmt.Println(\"done\")\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "import_collision": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\nimport errors \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\t_ = errors.Sprintf(\"x\")\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "interface_embedded_error": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err interface{ error }) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "interface_target": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(interface{ String() string }); ok {\n\t\tfmt.Println(e.String())\n\t} else {\n\t\tfmt.Println(e == nil)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "label": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tn := 0\nagain:\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t\tn++\n\t\tif n < 2 {\n\t\t\tgoto again\n\t\t}\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "later_target": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n\te := \"later\"\n\tfmt.Println(e)\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "local_errors": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\terrors := \"local\"\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n\tfmt.Println(errors)\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "negated": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); !ok {\n\t\tfmt.Println(e)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "nested": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tif e, ok := err.(*E); ok {\n\t\t\tfmt.Println(e.N)\n\t\t}\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "nested_old_module": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n",
+    "legacy/go.mod": "module nested\n\ngo 1.12\n",
+    "legacy/main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "nil_pointer": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e == nil)\n\t} else {\n\t\tfmt.Println(\"no\")\n\t}\n}\nfunc main() { var e *E; f(e); f(nil) }\n"
+  },
+  "ok_closure": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t\tdefer func() { fmt.Println(ok) }()\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "ok_else": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t} else {\n\t\tfmt.Println(e, ok)\n\t}\n}\nfunc main() { f(fmt.Errorf(\"other\")) }\n"
+  },
+  "ok_outer": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tok := false\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N, ok)\n\t} else {\n\t\tfmt.Println(e, ok)\n\t}\n\tfmt.Println(ok)\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "ok_then": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N, ok)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "old_module": {
+    "go.mod": "module witness\n\ngo 1.12\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "outer_parent": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\n\nvar e = \"global\"\n\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n\tfmt.Println(e)\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "outer_target": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\te := \"outer\"\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n\tfmt.Println(e)\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "repeat": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "shadow_global_operand": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\n\nvar err error = &E{7}\n\nfunc main() {\n\tif err, ok := err.(*E); ok {\n\t\tfmt.Println(err.N)\n\t} else {\n\t\tfmt.Println(\"no\")\n\t}\n}\n"
+  },
+  "shadow_operand": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif err, ok := err.(*E); ok {\n\t\tfmt.Println(err.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "shadowed_as": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\nimport \"errors\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\terrors := struct{ As func(error, interface{}) bool }{func(error, interface{}) bool { fmt.Println(\"fake As\"); return false }}\n\t_ = errors\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { _ = errors.New(\"x\"); f(&E{7}) }\n"
+  },
+  "sibling_errors": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "sibling.go": "package main\nvar errors = 7\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "unknown_module": {
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t}\n}\nfunc main() { f(&E{7}) }\n"
+  },
+  "wrapped": {
+    "go.mod": "module witness\n\ngo 1.25\n",
+    "main.go": "package main\n\nimport \"fmt\"\n\ntype E struct{ N int }\n\nfunc (e *E) Error() string { return \"E\" }\nfunc f(err error) {\n\tif e, ok := err.(*E); ok {\n\t\tfmt.Println(e.N)\n\t} else {\n\t\tfmt.Println(\"no\")\n\t}\n}\nfunc main() { f(fmt.Errorf(\"wrap: %w\", &E{7})) }\n"
+  }
+}
