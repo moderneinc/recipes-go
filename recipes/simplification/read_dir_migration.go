@@ -19,9 +19,14 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
-type readDirAcc struct{ modules map[string]string }
+type readDirAcc struct {
+	modules  map[string]string
+	packages map[string]map[string]bool
+}
 
-func newReadDirAcc() *readDirAcc { return &readDirAcc{modules: map[string]string{}} }
+func newReadDirAcc() *readDirAcc {
+	return &readDirAcc{modules: map[string]string{}, packages: map[string]map[string]bool{}}
+}
 
 type readDirScanner struct {
 	visitor.GoVisitor
@@ -37,6 +42,55 @@ func (v *readDirScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 	}
 	v.acc.modules[path.Dir(strings.ReplaceAll(gm.SourcePath, "\\", "/"))] = version
 	return gm
+}
+
+// Imports are file scoped, but their names must not conflict with package
+// declarations in any scanned sibling, including same-package test files.
+func readDirPackage(cu *golang.CompilationUnit) string {
+	name := ""
+	if cu.PackageDecl != nil {
+		name = cu.PackageDecl.Element.Name
+	}
+	return path.Dir(strings.ReplaceAll(cu.SourcePath, "\\", "/")) + ":" + name
+}
+func (v *readDirScanner) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
+	key := readDirPackage(cu)
+	names := v.acc.packages[key]
+	if names == nil {
+		names = map[string]bool{}
+		v.acc.packages[key] = names
+	}
+	for _, statement := range cu.Statements {
+		readDirPackageNames(statement.Element, names)
+	}
+	return cu
+}
+func readDirPackageNames(statement java.Statement, names map[string]bool) {
+	switch n := statement.(type) {
+	case *java.MethodDeclaration:
+		if n.Name != nil {
+			names[n.Name.Name] = true
+		}
+	case *java.VariableDeclarations:
+		for _, variable := range n.Variables {
+			names[variable.Element.Name.Name] = true
+		}
+	case *golang.TypeDecl:
+		if n.Name != nil {
+			names[n.Name.Name] = true
+		}
+		if n.Specs != nil {
+			for _, spec := range n.Specs.Elements {
+				readDirPackageNames(spec.Element, names)
+			}
+		}
+	case *golang.DeclarationBlock:
+		if n.Specs != nil {
+			for _, spec := range n.Specs.Elements {
+				readDirPackageNames(spec.Element, names)
+			}
+		}
+	}
 }
 
 var readDirVersion = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$`)
@@ -162,6 +216,9 @@ type readDirPlan struct {
 func readDirPlans(cu *golang.CompilationUnit, acc *readDirAcc) []*readDirPlan {
 	inv := &readDirInventory{refs: map[*java.JavaTypeVariable][]readDirRef{}, declarations: map[*java.JavaTypeVariable]map[uuid.UUID]bool{}, names: map[string]bool{}}
 	visitor.Init(inv).Visit(cu, nil)
+	for name := range acc.packages[readDirPackage(cu)] {
+		inv.names[name] = true
+	}
 	plans := make([]*readDirPlan, 0, len(inv.calls))
 	for _, site := range inv.calls {
 		p := &readDirPlan{call: site.call, bindings: map[*java.JavaTypeVariable]*java.JavaTypeVariable{}, calls: map[uuid.UUID]*java.JavaTypeMethod{}, indexed: map[uuid.UUID]java.JavaType{}}

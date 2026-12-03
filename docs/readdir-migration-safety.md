@@ -10,7 +10,7 @@ The nearest loaded go.mod must declare Go 1.16 or newer within major version 1. 
 
 The call must initialize a fresh, attributed two-variable short declaration. An immediately following error check must return on failure before observing the entries. The result may be discarded, passed to the actual builtin `len`, indexed for `Name`/`IsDir`, or ranged over with fresh variables. Every entry use must be a resolved `FileInfo.Name`/`IsDir` call or a discard. Other metadata methods, result or entry escapes, aliases, writes, nil/capacity observations, reused range variables and incomplete binding coverage hold the complete call. Unrecognized declaration or control-flow shapes are reported for further migration work.
 
-A resolved callee signature is sufficient even when its argument producer is unavailable in a partial LST: the argument expression is preserved exactly, with its evaluation count and nested edits. An unresolved callee never authorizes migration. Existing `os` import aliases are reused, a new import receives an unused qualifier if needed, and a shadowed existing qualifier holds the call.
+A resolved callee signature is sufficient even when its argument producer is unavailable in a partial LST: the argument expression is preserved exactly, with its evaluation count and nested edits. An unresolved callee never authorizes migration. Existing `os` import aliases are reused, a new import receives an unused qualifier if needed, and a shadowed existing qualifier holds the call. The scanner inventories top-level declarations in every loaded file of the same directory and package before choosing that qualifier, including same-package tests. Sibling imports, local variables, receiver methods, other packages and other directories do not reserve package names.
 
 The editor updates the result and range-variable bindings, all their attributed references, indexed element types, `len` signatures and entry method signatures. It clones type objects rather than mutating shared input metadata. Compiler-oracle tests compare the result with a fresh parse, including captures and binding partitions. Missing, inconsistent, split or collapsed local bindings hold the call.
 
@@ -61,3 +61,23 @@ repositories has 1,372 successful parses, 11 build-constrained files and zero
 failures. Dependency inspection confirms the downloaded module cache directory
 and no replacement. The TLS and ReadDir drafts have identical `go.mod` and
 `go.sum` files, so neither draft's dependency update drops the other's SDK fix.
+
+## Expanded verification on 2026-12-03
+
+A two-file compiler counterexample exposed a missing import guard: a sibling
+package variable named `os` makes an added unaliased `os` import illegal. The
+scanner now reserves sibling package declarations when choosing `os`,
+`rewriteos`, or a numbered alias. Fourteen whole-package compiler cases exercise
+variables, constants, functions, types, grouped declarations and same-package
+tests, plus controls for unrelated scopes. Both scan orders compile before and
+after transformation, preserve input trees, and are idempotent. Nine cases fail
+compilation on the previous source; all fourteen pass with this fix.
+
+The requested compile and check commands and the canonical `./gradlew build`
+pass. The expanded native corpus scans all sibling files before editing.
+All 16,623 tracked Go files in 41 repositories round trip, with 73 modules
+scanned (42 profiles include one repository with no Go files). The audit finds
+20 calls: five eligible calls in three CodeQL files and fifteen holds. All
+three previews are byte-identical to the previously built and tested consumer
+outputs; attribution, idempotence and input-identity checks have zero failures.
+The recipe suite reports 1,397 passing test/subtest events and 29 gated skips.
