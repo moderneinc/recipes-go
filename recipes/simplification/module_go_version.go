@@ -41,7 +41,7 @@ var go116Version = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$`)
 func (a *goModuleVersions) version(file string) (string, string) { return a.atLeast(file, 16) }
 
 func (a *goModuleVersions) atLeast(file string, minimumMinor int) (string, string) {
-	file = strings.ReplaceAll(file, "\\", "/")
+	file = path.Clean(strings.ReplaceAll(file, "\\", "/"))
 	best := ""
 	for dir := range a.modules {
 		if (dir == "." || strings.HasPrefix(file, dir+"/")) && (best == "" || (dir != "." && (best == "." || len(dir) > len(best)))) {

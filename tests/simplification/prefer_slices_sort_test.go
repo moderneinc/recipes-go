@@ -104,3 +104,18 @@ func TestPreferSlicesSortNoChange(t *testing.T) {
 		`),
 	)
 }
+
+func TestPreferSlicesSortNestedModuleDotPaths(t *testing.T) {
+	test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{}).RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n").WithPath("./go.mod"),
+		test.GoMod("module example.com/legacy\n\ngo 1.20\n").WithPath("./legacy/go.mod"),
+		test.Golang(`
+   package p
+
+   import "sort"
+
+   func f(values []int) {
+    sort.Ints(values)
+   }
+  `).WithPath("./legacy/main.go"))
+}
