@@ -48,10 +48,8 @@ func (v *preferErrorsIsContextVisitor) VisitBinary(bin *java.Binary, p any) java
 	if bin.Operator.Element != java.Equal && bin.Operator.Element != java.NotEqual {
 		return bin
 	}
-	for _, name := range []string{"Canceled", "DeadlineExceeded"} {
-		if errExpr, sentinel, ok := v.matchSentinel(bin, "context", name, p); ok {
-			return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
-		}
+	if errExpr, sentinel, ok := v.matchSentinel(bin, "context", p, "Canceled", "DeadlineExceeded"); ok {
+		return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 	}
 	return bin
 }

@@ -48,7 +48,7 @@ func (v *preferErrorsIsNetVisitor) VisitBinary(bin *java.Binary, p any) java.J {
 	if bin.Operator.Element != java.Equal && bin.Operator.Element != java.NotEqual {
 		return bin
 	}
-	if errExpr, sentinel, ok := v.matchSentinel(bin, "net", "ErrClosed", p); ok {
+	if errExpr, sentinel, ok := v.matchSentinel(bin, "net", p, "ErrClosed"); ok {
 		return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 	}
 	return bin

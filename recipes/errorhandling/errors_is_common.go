@@ -66,15 +66,16 @@ var (
 			Build()
 )
 
-// matchSentinel returns (errExpr, sentinel, true) when one side of bin is the
-// package-qualified sentinel `pkg.name` (e.g. io.EOF), with the other side as
-// the error expression.
-func (v *errorsIsVisitor) matchSentinel(bin *java.Binary, pkg, name string, p any) (java.Expression, java.Expression, bool) {
-	if isSentinel(bin.Right, pkg, name) && v.sentinelImported(bin.Right, pkg) {
-		return bin.Left, bin.Right, true
-	}
-	if isSentinel(bin.Left, pkg, name) && v.sentinelImported(bin.Left, pkg) {
-		return bin.Right, bin.Left, true
+// matchSentinel checks all named package sentinels before reporting an
+// unresolved comparison as held.
+func (v *errorsIsVisitor) matchSentinel(bin *java.Binary, pkg string, p any, names ...string) (java.Expression, java.Expression, bool) {
+	for _, name := range names {
+		if isSentinel(bin.Right, pkg, name) && v.sentinelImported(bin.Right, pkg) {
+			return bin.Left, bin.Right, true
+		}
+		if isSentinel(bin.Left, pkg, name) && v.sentinelImported(bin.Left, pkg) {
+			return bin.Right, bin.Left, true
+		}
 	}
 	for _, e := range []java.Expression{bin.Left, bin.Right} {
 		var id *java.Identifier
@@ -84,9 +85,11 @@ func (v *errorsIsVisitor) matchSentinel(bin *java.Binary, pkg, name string, p an
 		case *java.FieldAccess:
 			id = n.Name.Element
 		}
-		if id != nil && id.Name == name {
-			v.hold(bin, "exact standard sentinel identity or error attribution is unproven", p)
-			break
+		for _, name := range names {
+			if id != nil && id.Name == name {
+				v.hold(bin, "exact standard sentinel identity or error attribution is unproven", p)
+				return nil, nil, false
+			}
 		}
 	}
 	return nil, nil, false
