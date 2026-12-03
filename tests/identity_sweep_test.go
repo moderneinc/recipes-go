@@ -35,7 +35,7 @@ func TestNoChangeMeansSamePointer(t *testing.T) {
 		before := java.J(cu)
 		for _, typeName := range sn.recipes {
 			for _, r := range byType[typeName] {
-				after, err := runToCompletion(r, cu)
+				after, err := runSweepPass(r, cu)
 				if err != nil || after == nil {
 					continue
 				}
