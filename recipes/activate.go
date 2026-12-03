@@ -89,6 +89,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&simplification.PreferOsIsTimeout{}, golang, codeQuality, simplify)
 	r.Register(&simplification.SimplifyErrorsIsNil{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferMinMaxBuiltin{}, golang, codeQuality, simplify)
+	r.Register(&simplification.AuditMinMaxMigration{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferBytesContainsRune{}, golang, codeQuality, simplify)
 	r.Register(&simplification.SimplifyBytesEqualNil{}, golang, codeQuality, simplify)
 	r.Register(&simplification.SimplifyIfReturnBool{}, golang, codeQuality, simplify)
