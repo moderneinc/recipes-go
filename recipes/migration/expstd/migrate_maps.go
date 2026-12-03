@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"go/build/constraint"
 	"go/version"
-	"strings"
 
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
@@ -191,7 +190,7 @@ func (v *migrateMapsVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p 
 func allowsIteratorRange(cu *golang.CompilationUnit) bool {
 	for _, comment := range cu.Prefix.Comments() {
 		line := "//" + comment.Text
-		if !comment.Multiline && strings.HasPrefix(line, "//go:build ") {
+		if !comment.Multiline && constraint.IsGoBuild(line) {
 			expr, err := constraint.Parse(line)
 			if err != nil {
 				return false

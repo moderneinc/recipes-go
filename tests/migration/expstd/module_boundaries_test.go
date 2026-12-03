@@ -124,11 +124,11 @@ func TestExpCompositeRespectsNestedModules(t *testing.T) {
 }
 
 func TestExpMapsRangeRespectsFileLanguageVersion(t *testing.T) {
-	for _, tag := range []string{"go1.21", "go1.22", "go1.23"} {
+	for _, tag := range []string{" go1.21", " go1.22", " go1.23", "\tgo1.21"} {
 		t.Run(tag, func(t *testing.T) {
-			source := "//go:build " + tag + "\n\npackage p\nimport \"golang.org/x/exp/maps\"\nfunc f(m map[string]int){for _,k:=range maps.Keys(m){_ = k}}\n"
+			source := "//go:build" + tag + "\n\npackage p\nimport \"golang.org/x/exp/maps\"\nfunc f(m map[string]int){for _,k:=range maps.Keys(m){_ = k}}\n"
 			out := expRewrite(t, &expstd.MigrateXExpMapsToStdlib{}, expFile{"go.mod", expMod("1.23")}, expFile{"main.go", source})
-			if tag == "go1.23" {
+			if strings.TrimSpace(tag) == "go1.23" {
 				require.Contains(t, out["main.go"], "range maps.Keys(m)")
 			} else {
 				require.Contains(t, out["main.go"], "range slices.Collect(maps.Keys(m))")
