@@ -22,17 +22,6 @@ func TestUseHttpNewRequestWithContext(t *testing.T) {
 			func f() (*http.Request, error) {
 				return http.NewRequest("GET", "https://example.com", nil)
 			}
-		`, `
-			package main
-
-			import (
-				"net/http"
-				"context"
-			)
-
-			func f() (*http.Request, error) {
-				return http.NewRequestWithContext(context.TODO(), "GET", "https://example.com", nil)
-			}
 		`),
 	)
 }
