@@ -90,8 +90,15 @@ func (e *itoaEvidence) resolveSource(f *itoaSource) {
 	if strings.Contains("/"+f.path, "/testdata/") {
 		for _, group := range parsed.Comments {
 			for _, comment := range group.List {
-				text := strings.TrimSpace(strings.TrimPrefix(comment.Text, "//"))
-				if text == "want" || strings.HasPrefix(text, "want ") || strings.HasPrefix(text, "want\t") {
+				text := strings.TrimPrefix(comment.Text, "//")
+				if text == comment.Text {
+					text = strings.TrimSuffix(strings.TrimPrefix(text, "/*"), "*/")
+				}
+				if i := strings.Index(text, "// want"); i >= 0 {
+					text = text[i+len("// "):]
+				}
+				// Match analysistest's prefix rule, including offsets and adjacent patterns.
+				if strings.HasPrefix(strings.TrimSpace(text), "want") {
 					for _, call := range f.calls {
 						e.plans[call.id] = itoaPlan{reason: "Analyzer testdata contains want expectations for intentional diagnostic examples"}
 					}

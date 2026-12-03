@@ -28,6 +28,11 @@ func TestPreferStrconvItoaAnalyzerFixture(t *testing.T) {
 		held                bool
 	}{
 		{"diagnostic fixture", "testdata/src/example/example.go", `// want "integer formatting"`, true},
+		{"block expectation", "testdata/example.go", `/* want "integer formatting" */`, true},
+		{"adjacent pattern", "testdata/example.go", `// want"integer formatting"`, true},
+		{"offset expectation", "testdata/example.go", `// want+0 "integer formatting"`, true},
+		{"comment on comment", "testdata/example.go", `// explanation // want "integer formatting"`, true},
+		{"block comment on comment", "testdata/example.go", `/* explanation // want "integer formatting" */`, true},
 		{"ordinary source", "example.go", `// want "integer formatting"`, false},
 		{"ordinary testdata", "testdata/example.go", "// decimal text", false},
 	} {
