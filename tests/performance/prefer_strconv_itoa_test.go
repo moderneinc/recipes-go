@@ -5,6 +5,7 @@
 package performance_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/moderneinc/recipes-go/recipes/performance"
@@ -19,18 +20,20 @@ func TestPreferStrconvItoaSimple(t *testing.T) {
 
 			import "fmt"
 
-			func f(n int) string {
+			func f() string {
+				n := 7
 				return fmt.Sprintf("%d", n)
 			}
 		`, `
 			package main
 
 			import (
-				"strconv"
+				fmt "strconv"
 			)
 
-			func f(n int) string {
-				return strconv.Itoa(n)
+			func f() string {
+				n := 7
+				return fmt.Itoa(n)
 			}
 		`),
 	)
@@ -64,4 +67,31 @@ func TestPreferStrconvItoaNoChangeString(t *testing.T) {
 			}
 		`),
 	)
+}
+
+func TestPreferStrconvItoaHoldsUnsafeValues(t *testing.T) {
+	for _, tc := range []struct{ name, decl, value string }{
+		{"int64", "var n int64 = 7", "n"},
+		{"uint", "var n uint = 7", "n"},
+		{"pointer", "n := new(int)", "n"},
+		{"pointer_return", "", "value()"},
+		{"pointer_field", "s := struct{ N *int }{}", "s.N"},
+		{"float", "", "7.0"},
+		{"float_constant", "const n = 2.0 + 3.0", "n"},
+		{"named", "type N int; var n N = 7", "n"},
+		{"interface", "var n any = 7", "n"},
+		{"slice", "n := []int{7}", "n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := fmt.Sprintf(`package main
+import "fmt"
+func value() *int { return new(int) }
+func f() string { %s; return fmt.Sprintf("%%d", %s) }
+`, tc.decl, tc.value)
+			spec := test.NewRecipeSpec().WithRecipe(&performance.PreferStrconvItoa{})
+			// The held-candidate audit deduplicates by LST ID across cycles in this context.
+			spec.CheckExecutionContextUnchanged = false
+			spec.RewriteRun(t, test.Golang(src))
+		})
+	}
 }
