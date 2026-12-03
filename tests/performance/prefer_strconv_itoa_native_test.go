@@ -29,23 +29,33 @@ type itoaWitness struct {
 
 func TestPreferStrconvItoaNativeWitnesses(t *testing.T) {
 	cases := []itoaWitness{
-		{"int_parameter", `func render(n int) string { return fmt.Sprintf("%d", n) }`, "", "render(7)", 1},
+		{"int_parameter", `func render(n int) string { return fmt.Sprintf("%d", n) }`, "", "render(7)", 0},
+		{"constant_chain", "const first = 2; const second = first+3", "n := second", `fmt.Sprintf("%d", n)`, 1},
+		{"var_chain", "var first = 2", "second := first+3; n:=second", `fmt.Sprintf("%d", n)`, 1},
+		{"unary", "", "n := 7", `fmt.Sprintf("%d", ^(-n))`, 1},
+		{"multi_initializer", "", "n, m := 7, 8; _ = m", `fmt.Sprintf("%d", n)`, 1},
+		{"inferred_rune", "", "n := 'A'", `fmt.Sprintf("%d", n)`, 0},
+		{"typed_int_constant", "const n int = 7", "", `fmt.Sprintf("%d", n)`, 0},
+		{"explicit_int_var", "var n int = 7", "", `fmt.Sprintf("%d", n)`, 0},
+		{"iota", "const n = iota", "", `fmt.Sprintf("%d", n)`, 0},
+		{"implicit_constant", "const (m = 7; n)", "", `fmt.Sprintf("%d", n)`, 0},
+		{"local_object_shadow", "var n = 7", "n := new(int)", `fmt.Sprintf("%d", n)`, 0},
 		{"int_local", "", "n := 7", `fmt.Sprintf("%d", n)`, 1},
 		{"integer", "", "", `fmt.Sprintf("%d", 7)`, 1},
 		{"rune", "", "", `fmt.Sprintf("%d", 'A')`, 1},
 		{"binary_constant", "", "", `fmt.Sprintf("%d", 2+3)`, 1},
 		{"int_constant", "const n = 2+3", "", `fmt.Sprintf("%d", n)`, 1},
 		{"rune_constant", "const n = 'A'+1", "", `fmt.Sprintf("%d", n)`, 1},
-		{"alias_int", "type I = int", "var n I = 7", `fmt.Sprintf("%d", n)`, 1},
-		{"int_return_once", "var calls int; func value() int { calls++; return 7 }", "", `fmt.Sprintf("%d", value()) + fmt.Sprintf("%d",calls)`, 2},
-		{"int_field", "type S struct { N int }", "n := S{7}", `fmt.Sprintf("%d", n.N)`, 1},
-		{"int_method", "type S struct{}; func (S) N() int { return 7 }", "n := S{}", `fmt.Sprintf("%d", n.N())`, 1},
-		{"int_slice_index", "", "n := []int{7}", `fmt.Sprintf("%d", n[0])`, 1},
-		{"int_pointer_deref", "", "n := 7", `fmt.Sprintf("%d", *(&n))`, 1},
-		{"builtin_len", "", "n := []int{7}", `fmt.Sprintf("%d", len(n))`, 1},
-		{"builtin_cap", "", "n := make([]int, 1, 4)", `fmt.Sprintf("%d", cap(n))`, 1},
+		{"alias_int", "type I = int", "var n I = 7", `fmt.Sprintf("%d", n)`, 0},
+		{"int_return_once", "var calls int; func value() int { calls++; return 7 }", "", `fmt.Sprintf("%d", value()) + fmt.Sprintf("%d",calls)`, 0},
+		{"int_field", "type S struct { N int }", "n := S{7}", `fmt.Sprintf("%d", n.N)`, 0},
+		{"int_method", "type S struct{}; func (S) N() int { return 7 }", "n := S{}", `fmt.Sprintf("%d", n.N())`, 0},
+		{"int_slice_index", "", "n := []int{7}", `fmt.Sprintf("%d", n[0])`, 0},
+		{"int_pointer_deref", "", "n := 7", `fmt.Sprintf("%d", *(&n))`, 0},
+		{"builtin_len", "", "n := []int{7}", `fmt.Sprintf("%d", len(n))`, 0},
+		{"builtin_cap", "", "n := make([]int, 1, 4)", `fmt.Sprintf("%d", cap(n))`, 0},
 		{"reassignment", "", "n := 7; n = 8", `fmt.Sprintf("%d", n)`, 1},
-		{"closure_shadow", `func render(n *int) string { f := func(n int) string { return fmt.Sprintf("%d", n) }; return f(7) }`, "", "render(nil)", 1},
+		{"closure_shadow", `func render(n *int) string { f := func(n int) string { return fmt.Sprintf("%d", n) }; return f(7) }`, "", "render(nil)", 0},
 		{"inner_comment", "", "n := 7", `fmt.Sprintf("%d", (n /* value */ + 1))`, 1},
 		{"float_literal", "", "", `fmt.Sprintf("%d", 7.0)`, 0},
 		{"float_constant", "const n = 2.0+3.0", "", `fmt.Sprintf("%d", n)`, 0},
@@ -220,11 +230,12 @@ func main(){fmt.Print(Itoa(1),fmt.Sprintf("%d",7))}
 `, 1},
 		{"leading_comments", `package main
 import "fmt"
-func render(n int) string {
+func render() string {
+ n := 7
  // leading
  return /* call */ fmt.Sprintf("%d", (n /* inside */ + 1))
 }
-func main(){print(render(7))}
+func main(){print(render())}
 `, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -346,7 +357,7 @@ func f(n *int) string { return fmt.Sprintf("%d",n)+fmt.Sprintf("%d",n)+fmt.Sprin
 }
 
 func TestPreferStrconvItoaPartialAndSuccessfulAudit(t *testing.T) {
-	source := "package example\nimport \"fmt\"\nfunc f(n int)string{return fmt.Sprintf(\"%d\",n)}\n"
+	source := "package example\nimport \"fmt\"\nfunc f()string{n:=7;return fmt.Sprintf(\"%d\",n)}\n"
 	unit, err := parser.NewGoParser().Parse("main.go", source)
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +368,7 @@ func TestPreferStrconvItoaPartialAndSuccessfulAudit(t *testing.T) {
 	}
 	ctx := recipe.NewExecutionContext()
 	if after := itoaRun(t, []java.Tree{unit}, ctx)[0]; after == unit {
-		t.Fatal("complete visible int declaration did not convert")
+		t.Fatal("file-local inferred int value did not convert")
 	}
 	if store, exists := ctx.GetMessage(recipe.DataTableStoreKey); exists {
 		if rows := store.(recipe.DataTableStore).GetRows("org.openrewrite.golang.table.ItoaHeldConversions", ""); len(rows) != 0 {

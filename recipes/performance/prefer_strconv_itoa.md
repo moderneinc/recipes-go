@@ -1,17 +1,36 @@
 # PreferStrconvItoa
 
 Converts an attributed standard-library `fmt.Sprintf("%d", value)` call only
-when the current package source and the operand's LST attribution agree that
-`value` is an actual builtin `int`, or an untyped integer/rune constant. Widths
-other than `int`, named types, formatting methods, interfaces, generic values,
-floats, complex values, and pointer values are held. No numeric cast is added.
+when file-local source evidence and the operand's original LST attribution agree
+on an actual builtin `int`, or an untyped integer/rune constant. No cast is added.
 
-The published rewrite-go v0.0.43 SDK distinguishes integer widths but erases
-pointer layers. A private scanner therefore collects the current LST source,
-checks the supplied package declarations with `go/types`, and associates each
-proof with the original call's ID and source. This preserves lexical bindings,
-source pointer shapes, aliases and constant kinds. Replacement calls are built
-with a standard-library template and retain their `Itoa(int) string` attribution.
+The supported value proof is deliberately narrow:
+
+- Integer/rune literals and arithmetic over proven operands.
+- Same-file constants with explicit untyped initializers, and variables whose
+  types are inferred from proven initializers (`n := 7`, `var n = 7`). References
+  follow lexical object identity, including chains of these declarations.
+- Explicitly imported, non-generic functions with a single builtin `int` result,
+  such as `strings.Count`. Their file-scoped import bindings cannot be replaced
+  by an omitted sibling's package-level declarations in a valid Go package.
+
+Parameters, explicitly typed constants/variables, type aliases, local calls,
+fields, indexing, dereferences, conversions, and builtin calls such as `len`,
+`cap` or `new` are held. So are implicit constant initializers and `iota`.
+Widths other than `int`, named types, formatting methods, interfaces, generics,
+floats, complex values and pointers are held. Some safe code is intentionally
+left unchanged, including ordinary `int` parameters.
+
+The published rewrite-go v0.0.43 SDK erases pointer layers and has no complete
+package-file inventory. A successful `go/types` recheck, an LST type named `int`,
+or the absence of partial-attribution markers does not prove builtin identity:
+an unseen sibling can shadow any predeclared type or function. The scanner
+therefore checks each file independently and requires the value proof above.
+It never borrows sibling declarations, even when supplied, so stale sibling
+snapshots cannot authorize edits. The edited file must still match its scan
+snapshot. Unknown/duplicate paths, partial attribution, unresolved imports and
+missing referenced declarations also prevent proof. This is a conservative
+subset, not a requirement that callers certify complete package input.
 
 Import names are reused, never assumed free. An existing unshadowed `strconv`
 import is preferred. Otherwise, only a file whose every reference to `fmt` is
@@ -19,25 +38,21 @@ converted can exchange its import for `strconv`, preserving the old qualifier:
 
 ```go
 import fmt "strconv"
-func render(n int) string { return fmt.Itoa(n) }
+func render() string {
+    n := 7
+    return fmt.Itoa(n)
+}
 ```
 
 Files that still need `fmt`, have blank/dot `strconv` imports, or have unsafe
-import/comment layout are held. A retained argument is evaluated once. Comments
-on removed call syntax are held rather than dropped. Second cycles leave the
-tree unchanged. Held candidates are recorded once per execution context in
-`org.openrewrite.golang.table.ItoaHeldConversions` (`sourcePath`, `expression`,
-`reason`); successful conversions and unrelated formats add no held row.
+import/comment layout are held. Arguments are retained and evaluated once.
+Comments on removed syntax are held rather than dropped. Replacement calls
+come from the stdlib template and retain `Itoa(int) string` attribution.
+Second cycles preserve tree identity. Held candidates are recorded once per
+execution context in `org.openrewrite.golang.table.ItoaHeldConversions`
+(`sourcePath`, `expression`, `reason`); successes and unrelated formats add no row.
 
-The source recheck requires the package's declarations. Unknown/duplicate source
-paths, partial attribution, unresolved imports or missing referenced declarations
-prevent proof. The SDK has no package-file inventory: a successful recheck does
-**not** certify that an unreferenced sibling was not omitted. In particular, a
-missing sibling can hide an alias of the builtin `int` name. A trustworthy
-complete-package input boundary remains necessary for declaration-based proofs;
-this repair must not be treated as independently ready without settling that
-boundary.
-
-The matching tests include native compilation of both the original programs and
-the actual generated output, output comparisons for positive conversions,
-attribution assertions, audit deduplication and second-cycle identity checks.
+Tests compile and run complete native originals and actual generated outputs,
+including complete original attribution followed by subset recipe input,
+changed siblings in both editing orders, positive controls under shadowed
+builtin names, attribution, audit reasons and repeat-cycle identity checks.

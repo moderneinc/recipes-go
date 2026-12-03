@@ -38,7 +38,7 @@ func (r *PreferStrconvItoa) DisplayName() string {
 	return "Prefer strconv.Itoa over fmt.Sprintf"
 }
 func (r *PreferStrconvItoa) Description() string {
-	return "Replace `fmt.Sprintf(\"%d\", n)` with `strconv.Itoa(n)` when source and type evidence prove an int value and a safe import binding."
+	return "Replace `fmt.Sprintf(\"%d\", n)` with `strconv.Itoa(n)` when file-local, sibling-independent source evidence and original attribution prove an int value and a safe import binding."
 }
 func (r *PreferStrconvItoa) Tags() []string { return []string{"performance"} }
 

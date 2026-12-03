@@ -12,7 +12,6 @@ import (
 	"go/token"
 	"go/types"
 	"path"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -27,7 +26,9 @@ import (
 // distinctions missing from the SDK's JavaType representation. It does not
 // generate replacement nodes. The source MethodMatcher must also agree, and
 // each proof is associated with the original LST call, not its spelling alone.
-// Unknown imports, missing declarations and invalid package input fail closed.
+// A successful recheck is NOT proof of complete package input. Each file is
+// checked alone, and value proofs must be independent of omitted siblings and
+// of names from the universe scope (which an unseen sibling can shadow).
 type itoaEvidence struct {
 	files   map[string]*itoaSource
 	plans   map[uuid.UUID]itoaPlan
@@ -68,48 +69,30 @@ func (e *itoaEvidence) add(cu *golang.CompilationUnit) *itoaSource {
 }
 
 func (e *itoaEvidence) resolve() {
-	groups := map[string][]*itoaSource{}
 	for _, f := range e.files {
 		for _, c := range f.calls {
-			e.plans[c.id] = itoaPlan{reason: "Incomplete or unresolved package source evidence"}
+			e.plans[c.id] = itoaPlan{reason: "Incomplete or unresolved file-local source evidence"}
 		}
-		key := path.Dir(f.path) + "\x00" + f.pkg
-		groups[key] = append(groups[key], f)
-	}
-	if e.unknown {
-		return
-	}
-	for _, files := range groups {
-		candidates, incomplete := 0, false
-		for _, f := range files {
-			candidates += len(f.calls)
-			incomplete = incomplete || f.incomplete
-		}
-		if candidates > 0 && !incomplete {
-			e.resolvePackage(files)
+		if !e.unknown && !f.incomplete && len(f.calls) > 0 {
+			e.resolveSource(f)
 		}
 	}
 }
 
-func (e *itoaEvidence) resolvePackage(files []*itoaSource) {
-	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+// Never borrow a sibling declaration: its source can change after scanning,
+// even if the edited file's snapshot still matches, and editor order is unknown.
+func (e *itoaEvidence) resolveSource(f *itoaSource) {
 	fset := token.NewFileSet()
-	parsed := make([]*ast.File, 0, len(files))
-	for _, f := range files {
-		tree, err := parser.ParseFile(fset, f.path, f.text, parser.ParseComments)
-		if err != nil {
-			return
-		}
-		parsed = append(parsed, tree)
+	parsed, err := parser.ParseFile(fset, f.path, f.text, parser.ParseComments)
+	if err != nil {
+		return
 	}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Scopes: map[ast.Node]*types.Scope{}}
 	cfg := types.Config{Importer: importer.Default(), Error: func(error) {}}
-	if _, err := cfg.Check("itoa/evidence/"+files[0].pkg, fset, parsed, info); err != nil {
+	if _, err := cfg.Check("itoa/evidence/"+f.pkg, fset, []*ast.File{parsed}, info); err != nil {
 		return
 	}
-	for i, tree := range parsed {
-		e.resolveFile(files[i], tree, fset, info)
-	}
+	e.resolveFile(f, parsed, fset, info)
 }
 
 func (e *itoaEvidence) resolveFile(f *itoaSource, tree *ast.File, fset *token.FileSet, info *types.Info) {
@@ -155,6 +138,7 @@ func (e *itoaEvidence) resolveFile(f *itoaSource, tree *ast.File, fset *token.Fi
 			return
 		}
 	}
+	proof := newItoaValueProof(tree, info)
 	for i, call := range calls {
 		plan := itoaPlan{qualifier: "strconv"}
 		switch {
@@ -164,6 +148,8 @@ func (e *itoaEvidence) resolveFile(f *itoaSource, tree *ast.File, fset *token.Fi
 			plan.reason = "Source value proof does not agree with the LST operand attribution"
 		case !itoaIntValue(call.Args[1], info):
 			plan.reason = "Value is not proven to be builtin int or an untyped integer/rune constant"
+		case !proof.stable(call.Args[1]):
+			plan.reason = "Value depends on a typed declaration, builtin name, or unsupported expression; omitted siblings may change its type"
 		case itoaUnsafeImportLayout(tree, f.text, fset):
 			plan.reason = "Import layout cannot be safely edited"
 		case itoaDiscardedComments(tree, call):
@@ -211,6 +197,95 @@ func (e *itoaEvidence) resolveFile(f *itoaSource, tree *ast.File, fset *token.Fi
 		plan.qualifier, plan.reason = qualifier, reason
 		e.plans[f.calls[i].id] = plan
 	}
+}
+
+// This deliberately small proof never accepts a type by its spelling. Only
+// integer/rune syntax, untyped constants and inferred variables rooted in that
+// syntax are admitted, together with explicitly imported functions returning
+// builtin int. Inferred variables keep their type across later assignments.
+// Explicit type syntax, parameters, fields, indexing, dereferences, conversions,
+// universe objects (including len/cap/new/iota), and local calls are held.
+// Object identity keeps a same-spelled local from borrowing another initializer.
+type itoaValueProof struct {
+	info         *types.Info
+	initializers map[types.Object]ast.Expr
+	visiting     map[types.Object]bool
+}
+
+func newItoaValueProof(file *ast.File, info *types.Info) *itoaValueProof {
+	p := &itoaValueProof{info: info, initializers: map[types.Object]ast.Expr{}, visiting: map[types.Object]bool{}}
+	ast.Inspect(file, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.ValueSpec:
+			if x.Type == nil && len(x.Names) == len(x.Values) {
+				for i, id := range x.Names {
+					if obj := info.Defs[id]; obj != nil {
+						p.initializers[obj] = x.Values[i]
+					}
+				}
+			}
+		case *ast.AssignStmt:
+			if x.Tok == token.DEFINE && len(x.Lhs) == len(x.Rhs) {
+				for i, lhs := range x.Lhs {
+					if id, ok := lhs.(*ast.Ident); ok {
+						if obj := info.Defs[id]; obj != nil {
+							p.initializers[obj] = x.Rhs[i]
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+	return p
+}
+
+func (p *itoaValueProof) stable(expr ast.Expr) bool {
+	switch x := expr.(type) {
+	case *ast.BasicLit:
+		return x.Kind == token.INT || x.Kind == token.CHAR
+	case *ast.ParenExpr:
+		return p.stable(x.X)
+	case *ast.UnaryExpr:
+		return (x.Op == token.ADD || x.Op == token.SUB || x.Op == token.XOR) && p.stable(x.X)
+	case *ast.BinaryExpr:
+		return p.stable(x.X) && p.stable(x.Y)
+	case *ast.Ident:
+		obj := p.info.Uses[x]
+		init := p.initializers[obj]
+		if init == nil || p.visiting[obj] {
+			return false
+		}
+		p.visiting[obj] = true
+		ok := p.stable(init)
+		delete(p.visiting, obj)
+		return ok
+	case *ast.CallExpr:
+		// Imported package bindings are file-scoped. Unlike a predeclared
+		// function name, an omitted package-level declaration cannot replace
+		// this binding in a valid original package. Arguments do not affect a
+		// non-generic function's fixed int result type.
+		sel, ok := x.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		id, ok := sel.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		pkg, ok := p.info.Uses[id].(*types.PkgName)
+		if !ok {
+			return false
+		}
+		fn, ok := p.info.Uses[sel.Sel].(*types.Func)
+		if !ok || fn.Pkg() != pkg.Imported() {
+			return false
+		}
+		sig, ok := fn.Type().(*types.Signature)
+		return ok && sig.Recv() == nil && sig.TypeParams().Len() == 0 && sig.Results().Len() == 1 &&
+			types.Identical(types.Unalias(sig.Results().At(0).Type()), types.Typ[types.Int])
+	}
+	return false
 }
 
 func itoaIntValue(expr ast.Expr, info *types.Info) bool {

@@ -20,7 +20,8 @@ func TestPreferStrconvItoaSimple(t *testing.T) {
 
 			import "fmt"
 
-			func f(n int) string {
+			func f() string {
+				n := 7
 				return fmt.Sprintf("%d", n)
 			}
 		`, `
@@ -30,7 +31,8 @@ func TestPreferStrconvItoaSimple(t *testing.T) {
 				fmt "strconv"
 			)
 
-			func f(n int) string {
+			func f() string {
+				n := 7
 				return fmt.Itoa(n)
 			}
 		`),
