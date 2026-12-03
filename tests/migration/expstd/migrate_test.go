@@ -147,12 +147,8 @@ func TestMigrateKeepsIndirectRequirement(t *testing.T) {
 	)
 }
 
-// livekit/psrpc's shape: the requirement is dropped from source that has not
-// been migrated yet, since the scan asks whether the migration empties each
-// file rather than whether it already has. The Moderne CLI scans before a
-// recipe list's edits are applied, so a decision read off the post-migration
-// imports never fires there.
-func TestMigrateDropsDependencyAheadOfSourceMigration(t *testing.T) {
+// Standalone cleanup keeps a dependency while sources still import it.
+func TestStandaloneCleanupKeepsDependencyAheadOfSourceMigration(t *testing.T) {
 	test.NewRecipeSpec().WithRecipe(&expstd.RemoveXExpDependency{}).RewriteRun(t,
 		test.GoProject("psrpc",
 			test.GoMod(`
@@ -163,14 +159,6 @@ func TestMigrateDropsDependencyAheadOfSourceMigration(t *testing.T) {
 				require (
 					github.com/redis/go-redis/v9 v9.7.0
 					golang.org/x/exp v0.0.0-20240103183307-be819d1f06fc
-				)
-			`, `
-				module example.com/psrpc
-
-				go 1.23
-
-				require (
-					github.com/redis/go-redis/v9 v9.7.0
 				)
 			`),
 			test.Golang(`
@@ -235,9 +223,8 @@ func TestMigrateKeepsDependencyForMapsKeysBeforeGo123(t *testing.T) {
 	)
 }
 
-// On Go 1.22 a file using only the functions maps kept unchanged moves, so the
-// requirement goes.
-func TestMigrateDropsDependencyOnGo122(t *testing.T) {
+// A migratable import still needs its dependency until the source changes.
+func TestStandaloneCleanupKeepsDependencyOnGo122(t *testing.T) {
 	test.NewRecipeSpec().WithRecipe(&expstd.RemoveXExpDependency{}).RewriteRun(t,
 		test.GoProject("app",
 			test.GoMod(`
@@ -248,14 +235,6 @@ func TestMigrateDropsDependencyOnGo122(t *testing.T) {
 				require (
 					github.com/redis/go-redis/v9 v9.7.0
 					golang.org/x/exp v0.0.0-20240103183307-be819d1f06fc
-				)
-			`, `
-				module example.com/app
-
-				go 1.22
-
-				require (
-					github.com/redis/go-redis/v9 v9.7.0
 				)
 			`),
 			test.Golang(`

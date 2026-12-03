@@ -13,15 +13,8 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
-// The entry point: everything golang.org/x/exp contributed to the standard
-// library, plus the go.mod cleanup.
-//
-// It is one scanning recipe rather than a RecipeList over the ones it composes,
-// which all of them need anyway: every rewrite here is gated on the module's `go`
-// directive, and the go.mod cleanup on what the rewrites leave behind, so a
-// single scan answers the lot. Composing them would also be one scanning
-// sub-recipe too many — the Moderne CLI hangs on a recipe list holding more than
-// one.
+// MigrateXExpToStdlib uses one scan for module versions and source ownership.
+// Dependency cleanup accounts for the source edits performed by this composite.
 type MigrateXExpToStdlib struct {
 	recipe.ScanningBase
 }
@@ -46,10 +39,10 @@ func (r *MigrateXExpToStdlib) DiagnosticMappings() []diagnostic.Mapping {
 }
 
 func (r *MigrateXExpToStdlib) InitialValue(*recipe.ExecutionContext) any {
-	return &expUsageAcc{}
+	return newExpUsageAcc()
 }
 func (r *MigrateXExpToStdlib) Scanner(acc any) recipe.TreeVisitor {
-	return visitor.Init(&expUsageScanner{acc: acc.(*expUsageAcc)})
+	return visitor.Init(&expUsageScanner{acc: acc.(*expUsageAcc), migrateSources: true})
 }
 func (r *MigrateXExpToStdlib) EditorWithData(acc any) recipe.TreeVisitor {
 	return visitor.Init(&migrateXExpEditor{acc: acc.(*expUsageAcc)})
@@ -65,7 +58,7 @@ func (v *migrateXExpEditor) VisitCompilationUnit(cu *golang.CompilationUnit, p a
 }
 
 func (v *migrateXExpEditor) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
-	if !v.acc.migrationEmptiesEveryFile() {
+	if !v.acc.unusedInModule(gm.SourcePath, true) {
 		return gm
 	}
 	return migration.RemoveRequire(gm, expModule)

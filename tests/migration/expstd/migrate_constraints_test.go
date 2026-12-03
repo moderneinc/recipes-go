@@ -18,6 +18,11 @@ func constraintsSpec() *test.RecipeSpec {
 // Ordered is the one constraint the standard library took, as cmp.Ordered.
 func TestConstraintsOrderedBecomesCmpOrdered(t *testing.T) {
 	constraintsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package numeric
 
@@ -53,6 +58,11 @@ func TestConstraintsOrderedBecomesCmpOrdered(t *testing.T) {
 // An aliased import keeps its name, so only the path moves.
 func TestConstraintsAliasedImport(t *testing.T) {
 	constraintsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package numeric
 
@@ -83,6 +93,11 @@ func TestConstraintsAliasedImport(t *testing.T) {
 // one keeps its x/exp import.
 func TestConstraintsBlockedByIntegerConstraint(t *testing.T) {
 	constraintsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package numeric
 
@@ -109,6 +124,11 @@ func TestConstraintsBlockedByIntegerConstraint(t *testing.T) {
 // A file already binding `cmp` would collide with the emitted reference.
 func TestConstraintsBlockedByExistingCmpBinding(t *testing.T) {
 	constraintsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package numeric
 
@@ -129,6 +149,11 @@ func TestConstraintsBlockedByExistingCmpBinding(t *testing.T) {
 // of them reached the standard library, so the union keeps the x/exp import.
 func TestConstraintsBlockedByNumericUnion(t *testing.T) {
 	constraintsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package cache
 

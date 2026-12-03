@@ -6,6 +6,9 @@ package expstd
 
 import (
 	"fmt"
+	"go/build/constraint"
+	"go/version"
+	"strings"
 
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
@@ -111,7 +114,7 @@ type migrateMapsVisitor struct {
 
 func (v *migrateMapsVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	pkg := pathswap.Qualifier(cu, expMaps)
-	if pkg == "" || !v.acc.atLeast(go121) {
+	if pkg == "" || !v.acc.atLeast(cu.SourcePath, go121) {
 		return cu
 	}
 	// Both imports would bind the same package name.
@@ -126,13 +129,16 @@ func (v *migrateMapsVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p 
 	// Keys and Values only have a standard-library form from Go 1.23. The import
 	// has to move as a unit, so a file using them on an older module is left
 	// whole rather than half migrated.
-	if usesIteratorForms(cu, pkg) && !v.acc.atLeast(go123) {
+	if usesIteratorForms(cu, pkg) && !v.acc.atLeast(cu.SourcePath, go123) {
 		return cu
 	}
 
 	v.pkg = pkg
 	v.needsSlices = false
-	v.ranged = directlyRangedCalls(cu, pkg)
+	v.ranged = nil
+	if allowsIteratorRange(cu) {
+		v.ranged = directlyRangedCalls(cu, pkg)
+	}
 	v.sorted = sortedRightAfterCalls(cu, pkg)
 	cu = v.GoVisitor.VisitCompilationUnit(cu, p).(*golang.CompilationUnit)
 
@@ -178,6 +184,23 @@ func (v *migrateMapsVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p 
 		return &c
 	}
 	return mi
+}
+
+// A version build constraint can lower the file language below the module's Go 1.23.
+// Such files collect the iterator into a slice before ranging over it.
+func allowsIteratorRange(cu *golang.CompilationUnit) bool {
+	for _, comment := range cu.Prefix.Comments() {
+		line := "//" + comment.Text
+		if !comment.Multiline && strings.HasPrefix(line, "//go:build ") {
+			expr, err := constraint.Parse(line)
+			if err != nil {
+				return false
+			}
+			v := constraint.GoVersion(expr)
+			return v == "" || version.Compare(v, "go1.23") >= 0
+		}
+	}
+	return true
 }
 
 // collect wraps a slice-returning x/exp call in slices.Collect over the standard
