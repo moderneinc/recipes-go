@@ -14,6 +14,7 @@ import (
 func TestPreferSlicesSortInts(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -39,6 +40,7 @@ func TestPreferSlicesSortInts(t *testing.T) {
 func TestPreferSlicesSortStrings(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -64,6 +66,7 @@ func TestPreferSlicesSortStrings(t *testing.T) {
 func TestPreferSlicesSortFloat64s(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -89,6 +92,7 @@ func TestPreferSlicesSortFloat64s(t *testing.T) {
 func TestPreferSlicesSortNoChange(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
