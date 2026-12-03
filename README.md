@@ -177,12 +177,7 @@ needed. No active push is needed for the Go side —
 once the tag exists on GitHub, `mod config recipes go install
 github.com/moderneinc/recipes-go@vX.Y.Z` resolves it.
 
-## Licensing
-
-This project is licensed under the Moderne Proprietary License. Only for use by Moderne customers under the terms of a commercial contract.
-
-
-### OS existence checks and wrapped errors
+## OS existence checks and wrapped errors
 
 `org.openrewrite.golang.codequality.PreferErrorsIsForOsCheck` modernizes resolved
 standard-library `os.IsNotExist(err)` / `os.IsExist(err)` calls to
@@ -225,3 +220,7 @@ this module's toolchain or dependencies:
 GO_ERRORS_IS_TOOLCHAINS=/path/to/go1.13.15/bin/go:/path/to/go1.15.15/bin/go:go \
   go test ./tests/simplification -run TestOsChecksNative -count=1 -v
 ```
+
+## Licensing
+
+This project is licensed under the Moderne Proprietary License. Only for use by Moderne customers under the terms of a commercial contract.

@@ -5,21 +5,24 @@
 package simplification_test
 
 import (
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/parser"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/moderneinc/recipes-go/recipes/simplification"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/parser"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/test"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
 func TestPreferErrorsIsNotExist(t *testing.T) {
@@ -123,7 +126,7 @@ func TestOsChecksSafeBindings(t *testing.T) {
 					t.Fatalf("impact: %+v", rows)
 				}
 			})
-			spec.RewriteRun(t, test.GoMod("module example.com/test\n\ngo 1.13\n"), test.Golang(before, after))
+			spec.RewriteRun(t, test.GoMod("module example.com/test\n\ngo 1.13\n"), test.Golang(before, after).WithAfterRecipe(assertOsCheckAttribution))
 		})
 	}
 }
@@ -364,19 +367,7 @@ func TestBehavior(t *testing.T) {
 		})
 	}
 	osCheckSpec().RewriteRun(t, test.GoMod("module example.com/witness\n\ngo 1.13\n"), test.Golang(before, after).WithAfterRecipe(func(t *testing.T, cu *golang.CompilationUnit) {
-		calls := 0
-		visitor.Walk(cu, func(node java.Tree) bool {
-			if mi, ok := node.(*java.MethodInvocation); ok && mi.Name.Name == "Is" {
-				calls++
-				if matcher.DeclaringTypeFQN(mi) != "errors" || mi.MethodType.ReturnType == nil || len(mi.MethodType.ParameterTypes) != 2 {
-					t.Errorf("missing errors.Is attribution: %+v", mi.MethodType)
-				}
-			}
-			return true
-		})
-		if calls != 3 {
-			t.Fatalf("wanted three attributed calls, got %d", calls)
-		}
+		assertOsCheckAttribution(t, cu)
 		for _, bin := range bins {
 			nativeOsCheck(t, bin, printer.Print(cu), checks+"\nconst modern = true\n")
 		}
@@ -473,4 +464,68 @@ func TestOsChecksWindowsModuleBoundary(t *testing.T) {
 	if actual := r.EditorWithData(acc).Visit(cu, ctx); actual != cu {
 		t.Fatal("Windows module boundary was ignored")
 	}
+}
+
+func assertOsCheckAttribution(t *testing.T, cu *golang.CompilationUnit) {
+	t.Helper()
+	fresh, err := parser.NewGoParser().Parse(cu.SourcePath, printer.Print(cu))
+	if err != nil {
+		t.Fatal(err)
+	}
+	collect := func(tree java.Tree) []*java.MethodInvocation {
+		var calls []*java.MethodInvocation
+		visitor.Walk(tree, func(node java.Tree) bool {
+			if mi, ok := node.(*java.MethodInvocation); ok && matcher.NewMethodMatcher("errors Is(..)").Matches(mi) {
+				calls = append(calls, mi)
+			}
+			return true
+		})
+		return calls
+	}
+	emitted, reparsed := collect(cu), collect(fresh)
+	if len(emitted) == 0 || len(emitted) != len(reparsed) {
+		t.Fatalf("typed errors.Is calls: emitted=%d reparsed=%d", len(emitted), len(reparsed))
+	}
+	for i, call := range emitted {
+		if !reflect.DeepEqual(call.MethodType, reparsed[i].MethodType) {
+			t.Fatal("emitted method signature differs from compiler reparse")
+		}
+		var sentinel *java.Identifier
+		switch arg := call.Arguments.Elements[1].Element.(type) {
+		case *java.FieldAccess:
+			sentinel = arg.Name.Element
+		case *java.Identifier:
+			sentinel = arg
+		}
+		if sentinel == nil || sentinel.FieldType == nil || matcher.GetFullyQualifiedName(sentinel.FieldType.Owner) != "os" || (sentinel.FieldType.Name != "ErrExist" && sentinel.FieldType.Name != "ErrNotExist") {
+			t.Fatalf("missing os sentinel attribution: %+v", sentinel)
+		}
+	}
+}
+
+type osCheckChain struct {
+	recipe.Base
+	steps []recipe.Recipe
+}
+
+func (*osCheckChain) Name() string        { return "org.example.OsCheckChain" }
+func (*osCheckChain) DisplayName() string { return "Test os modernization chaining" }
+func (*osCheckChain) Description() string {
+	return "Exercise a typed downstream template without reparsing the emitted tree."
+}
+func (r *osCheckChain) RecipeList() []recipe.Recipe { return r.steps }
+
+func TestOsChecksRecipeChaining(t *testing.T) {
+	err := template.Expr("osCheckError")
+	follow := template.NewRecipe(
+		template.RecipeName("org.example.OsCheckFollow"),
+		template.WithBefore(fmt.Sprintf("errors.Is(%s, os.ErrNotExist)", err), template.Imports("errors", "os")),
+		template.WithAfter(fmt.Sprintf("errors.Is(%s, os.ErrExist)", err), template.Imports("errors", "os")),
+		template.WithCaptures(err),
+	)
+	test.NewRecipeSpec().WithRecipe(&osCheckChain{steps: []recipe.Recipe{&simplification.PreferErrorsIsForOsCheck{}, follow}}).RewriteRun(t,
+		test.GoMod("module example.com/witness\n\ngo 1.13\n"),
+		test.Golang("package witness\n\nimport \"os\"\n\nfunc f(err error) bool { return os.IsNotExist(err) }\n",
+			"package witness\n\nimport (\n\t\"errors\"\n\t\"os\"\n)\n\nfunc f(err error) bool { return errors.Is(err, os.ErrExist) }\n"),
+	)
 }
