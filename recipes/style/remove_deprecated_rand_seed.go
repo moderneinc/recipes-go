@@ -61,7 +61,7 @@ func (v *removeDeprecatedRandSeedVisitor) VisitMethodInvocation(mi *java.MethodI
 		return mi
 	}
 	// Retain comments from the call and its argument as well as the statement's
-	// identity and markers. The enclosing list retains trailing trivia.
+	// identity and non-syntax markers. The enclosing list retains trailing trivia.
 	comments := visitor.Init(&seedComments{})
 	comments.Visit(mi, nil)
 	prefix := java.EmptySpace
@@ -69,7 +69,17 @@ func (v *removeDeprecatedRandSeedVisitor) VisitMethodInvocation(mi *java.MethodI
 		prefix = java.MakeSpace(comments.comments, mi.Prefix.Whitespace())
 	}
 	v.changed = true
-	return &java.Empty{ID: mi.ID, Prefix: prefix, Markers: mi.Markers}
+	markers := mi.Markers
+	if java.HasMarker[golang.TrailingComma](markers) {
+		entries := make([]java.Marker, 0, len(markers.Entries())-1)
+		for _, marker := range markers.Entries() {
+			if _, trailing := marker.(golang.TrailingComma); !trailing {
+				entries = append(entries, marker)
+			}
+		}
+		markers = java.MakeMarkers(markers.GetID(), entries)
+	}
+	return &java.Empty{ID: mi.ID, Prefix: prefix, Markers: markers}
 }
 
 type seedComments struct {
@@ -80,4 +90,15 @@ type seedComments struct {
 func (v *seedComments) VisitSpace(space java.Space, p any) java.Space {
 	v.comments = append(v.comments, space.Comments()...)
 	return space
+}
+
+func (v *seedComments) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
+	mi = v.GoVisitor.VisitMethodInvocation(mi, p).(*java.MethodInvocation)
+	// A call's trailing comma is stored on the invocation, but prints after its
+	// arguments. Collect its spaces after visiting children to retain comment order.
+	if comma := java.FindMarker[golang.TrailingComma](mi.Markers); comma != nil {
+		v.VisitSpace(comma.Before, p)
+		v.VisitSpace(comma.After, p)
+	}
+	return mi
 }
