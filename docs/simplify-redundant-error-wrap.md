@@ -29,6 +29,9 @@ is always checked against the current edit tree, never a cached variable origin.
 Block comments without line breaks are kept once, in order. Comments on a removed
 closing wrapper move just inside the retained constructor's closing parenthesis.
 Line-breaking comments on removed syntax are held to avoid Go semicolon insertion.
+Comments on removed trailing commas, or closing comments that would cross a
+retained trailing-comma comment, are held. A commented `fmt` import also holds
+the conversion because unused-import cleanup can discard its comments.
 Existing constructor types and reference attribution are retained; unused imports
 are removed with the SDK import service. Successful edits add no warning marker.
 

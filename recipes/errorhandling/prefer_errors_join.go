@@ -127,18 +127,21 @@ func errorWrapPath(p string) bool {
 type simplifyRedundantErrorWrapVisitor struct {
 	visitor.GoVisitor
 	evidence                 *errorWrapEvidence
-	sourcePath, moduleReason string
+	sourcePath, sourceReason string
 }
 
 func (v *simplifyRedundantErrorWrapVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	v.sourcePath = cu.SourcePath
-	v.moduleReason = "owning go.mod not available in the source directory; module ownership/minimum is unproved"
+	v.sourceReason = "owning go.mod not available in the source directory; module ownership/minimum is unproved"
 	// Deliberately require a colocated go.mod. An ancestor alone cannot exclude a
 	// missing nested module in an incomplete source set. No filesystem or host Go fallback.
 	if errorWrapPath(cu.SourcePath) && v.evidence != nil {
 		if m, ok := v.evidence.modules[path.Dir(cu.SourcePath)]; ok {
-			v.moduleReason = m.reason
+			v.sourceReason = m.reason
 		}
+	}
+	if v.sourceReason == "" && errorWrapCommentedFmtImport(cu) {
+		v.sourceReason = "comments on the fmt import require manual import cleanup"
 	}
 	out := v.GoVisitor.VisitCompilationUnit(cu, p)
 	// Report only candidates remaining after edits. Nested wrappers consumed by a
@@ -147,12 +150,12 @@ func (v *simplifyRedundantErrorWrapVisitor) VisitCompilationUnit(cu *golang.Comp
 	if v.evidence != nil {
 		reported = v.evidence.reported
 	}
-	visitor.Init(&errorWrapReporter{sourcePath: v.sourcePath, moduleReason: v.moduleReason, reported: reported}).Visit(out, p)
+	visitor.Init(&errorWrapReporter{sourcePath: v.sourcePath, sourceReason: v.sourceReason, reported: reported}).Visit(out, p)
 	return out
 }
 func (v *simplifyRedundantErrorWrapVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
 	mi = v.GoVisitor.VisitMethodInvocation(mi, p).(*java.MethodInvocation)
-	if !errorWrapCandidate(mi) || v.moduleReason != "" {
+	if !errorWrapCandidate(mi) || v.sourceReason != "" {
 		return mi
 	}
 	parent := v.Cursor().Parent()
@@ -191,6 +194,9 @@ func errorWrapReplacement(mi *java.MethodInvocation) (java.Expression, string, b
 	if !ok || !errorWrapStable(arg) {
 		return nil, "operand is not an immediate resolved stdlib constructor; non-nil, stable text and callback behavior are unproved", false
 	}
+	if errorWrapMarkerComments(mi.Markers) {
+		return nil, "comments on the removed trailing comma require manual placement", false
+	}
 	// Collapse a whole chain now so both same-tree and freshly parsed second
 	// cycles are stable. All constructors keep their existing error static type.
 	var replacement java.Expression = arg
@@ -212,6 +218,9 @@ func errorWrapReplacement(mi *java.MethodInvocation) (java.Expression, string, b
 	// here once (including comments on any recursively collapsed inner wrapper).
 	comments = append(comments, replacement.GetPrefix().Comments()...)
 	if len(c.trailing) > 0 {
+		if errorWrapMarkerComments(replacement.(*java.MethodInvocation).Markers) {
+			return nil, "closing-wrapper comments would precede retained trailing-comma comments", false
+		}
 		// Keep closing-wrapper comments after the operand's internal comments, inside
 		// its closing paren. The constructor and every argument retain their types.
 		call := replacement.(*java.MethodInvocation)
@@ -229,6 +238,52 @@ func errorWrapReplacement(mi *java.MethodInvocation) (java.Expression, string, b
 		replacement = &copy
 	}
 	return lstutil.SetExprPrefix(replacement, java.MakeSpace(comments, mi.Prefix.Whitespace())), "", true
+}
+
+func errorWrapCommentedFmtImport(cu *golang.CompilationUnit) bool {
+	if cu.Imports == nil {
+		return false
+	}
+	for _, imp := range cu.Imports.Elements {
+		if imp.Element.Path() != "fmt" {
+			continue
+		}
+		comments := &errorWrapComments{}
+		visitor.Init(comments).Visit(imp.Element, nil)
+		if len(comments.comments) > 0 || len(imp.After.Comments()) > 0 ||
+			len(cu.Imports.Before.Comments()) > 0 || errorWrapMarkerComments(imp.Element.Markers) ||
+			errorWrapMarkerComments(cu.Imports.Markers) {
+			return true
+		}
+	}
+	return false
+}
+
+// Marker spaces are not traversed by the SDK's ordinary space visitor.
+func errorWrapMarkerComments(markers java.Markers) bool {
+	for _, marker := range markers.Entries() {
+		var spaces []java.Space
+		switch m := marker.(type) {
+		case golang.TrailingComma:
+			spaces = []java.Space{m.Before, m.After}
+		case *golang.TrailingComma:
+			spaces = []java.Space{m.Before, m.After}
+		case golang.GroupedImport:
+			spaces = []java.Space{m.Before}
+		case *golang.GroupedImport:
+			spaces = []java.Space{m.Before}
+		case golang.ImportBlock:
+			spaces = []java.Space{m.Before, m.GroupedBefore}
+		case *golang.ImportBlock:
+			spaces = []java.Space{m.Before, m.GroupedBefore}
+		}
+		for _, space := range spaces {
+			if len(space.Comments()) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Collect only formatting owned by removed nodes, in visitor/source order.
@@ -259,7 +314,7 @@ func (v *errorWrapComments) VisitSpace(s java.Space, p any) java.Space {
 
 type errorWrapReporter struct {
 	visitor.GoVisitor
-	sourcePath, moduleReason string
+	sourcePath, sourceReason string
 	reported                 *sync.Map
 }
 
@@ -268,7 +323,7 @@ func (v *errorWrapReporter) VisitMethodInvocation(mi *java.MethodInvocation, p a
 	if !errorWrapCandidate(mi) {
 		return mi
 	}
-	reason := v.moduleReason
+	reason := v.sourceReason
 	if reason == "" {
 		parent := v.Cursor().Parent()
 		if parent == nil {

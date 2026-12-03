@@ -170,3 +170,33 @@ func f(err error) {
 }
 `))
 }
+
+func TestSimplifyRedundantErrorWrapTrailingCommaComments(t *testing.T) {
+	for _, expression := range []string{
+		"fmt.Errorf(\"%w\", errors.New(\"x\"), // outer\n)",
+		`fmt.Errorf("%w", errors.New("x"), /* outer */)`,
+		`fmt.Errorf("%w", errors.New("x", /* inner */) /* outer */)`,
+		"fmt.Errorf(\"%w\", errors.New(\"x\", // inner\n) /* outer */)",
+	} {
+		t.Run(expression, func(t *testing.T) {
+			errorWrapSpec().RewriteRun(t,
+				test.GoMod("module example.com/app\ngo 1.13\n"),
+				test.Golang("package main\nimport (\"fmt\"; \"errors\")\nfunc f() error { return "+expression+" }\n"))
+		})
+	}
+}
+
+func TestSimplifyRedundantErrorWrapCommentedImports(t *testing.T) {
+	for _, imports := range []string{
+		"import \"errors\"\nimport /* before */ \"fmt\" // after\n",
+		"import (\n \"errors\"\n /* before */ \"fmt\" // after\n)\n",
+		"import (\n /* before */ \"fmt\" // after\n \"errors\"\n)\n",
+		"import (\n \"errors\"\n //nolint:depguard\n \"fmt\"\n)\n",
+	} {
+		t.Run(imports, func(t *testing.T) {
+			errorWrapSpec().RewriteRun(t,
+				test.GoMod("module example.com/app\ngo 1.13\n"),
+				test.Golang("package main\n"+imports+"func f() error { return fmt.Errorf(\"%w\", errors.New(\"x\")) }\n"))
+		})
+	}
+}
