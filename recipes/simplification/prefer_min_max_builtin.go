@@ -130,11 +130,24 @@ func (v *minMaxVisitor) reason(mi *java.MethodInvocation) string {
 	if len(mi.Select.Element.GetPrefix().Comments()) > 0 || len(mi.Select.After.Comments()) > 0 || len(mi.Name.Prefix.Comments()) > 0 {
 		return "callee comments require preservation"
 	}
-	if parent := v.Cursor().Parent(); parent != nil {
-		switch parent.Value().(type) {
-		case *golang.GoStmt, *golang.Defer, *golang.ExpressionStatement, *golang.StatementWithInit, *java.ForControl, *java.Block:
+	// Parentheses do not turn a discarded call into a value-consuming expression.
+	// Case labels do consume values, unlike statements in a case body.
+	child := v.Cursor().Value()
+	for parent := v.Cursor().Parent(); parent != nil; parent = parent.Parent() {
+		switch n := parent.Value().(type) {
+		case *java.Parentheses:
+			child = n
+			continue
+		case *golang.GoStmt, *golang.Defer, *golang.ExpressionStatement, *golang.StatementWithInit, *java.ForControl, *java.Block, *java.Label, *golang.CommClause:
 			return "builtin result cannot be discarded as a statement"
+		case *java.Case:
+			for _, statement := range n.Body.Elements {
+				if statement.Element == child {
+					return "builtin result cannot be discarded as a statement"
+				}
+			}
 		}
+		break
 	}
 	a, b := mi.Arguments.Elements[0].Element, mi.Arguments.Elements[1].Element
 	if !minMaxFloat64(a) || !minMaxFloat64(b) {
