@@ -34,7 +34,7 @@ type AtomicMigrationRow struct {
 }
 
 var AtomicMigrationTable = recipe.NewDataTable[AtomicMigrationRow](
-	"org.openrewrite.golang.codequality.FindDeprecatedAtomicFunctions$AtomicMigrationImpact",
+	"org.openrewrite.golang.codequality.AtomicMigrationImpact",
 	"Typed atomic migration impact",
 	"Attributed sync/atomic free-function calls requiring whole-use review. Absence of a row is not proof of absence: unresolved calls, indirect function values and unselected build configurations are outside this audit.",
 	[]recipe.ColumnDescriptor{
