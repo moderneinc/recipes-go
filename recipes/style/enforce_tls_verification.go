@@ -21,7 +21,7 @@ import (
 // literals without a custom verifier. Negating the proven predeclared true
 // avoids introducing a reference to a potentially shadowed false identifier.
 type EnforceTlsVerification struct {
-	recipe.Base
+	recipe.ScanningBase
 }
 
 func (r *EnforceTlsVerification) Name() string {
@@ -32,7 +32,7 @@ func (r *EnforceTlsVerification) DisplayName() string {
 }
 func (r *EnforceTlsVerification) Description() string {
 	return "Enable built-in verification in attributed crypto/tls.Config literals whose InsecureSkipVerify value is the predeclared true constant. " +
-		"Leave Go test files, vendored dependencies, custom verification callbacks and dynamic or unresolved values for review. Negate the proven true constant so a shadowed false cannot reverse the repair. " +
+		"Scan all loaded files for configuration identity, copies, Clone, calls and returns before editing. Leave Go test files, vendored dependencies, custom verification callbacks, unknown configuration escapes and dynamic or unresolved values for review. Negate the proven true constant so a shadowed false cannot reverse the repair. " +
 		"Requires LSTs that retain predeclared identifier bindings; AuditTlsVerification reports older or incomplete attribution."
 }
 func (r *EnforceTlsVerification) Tags() []string { return []string{"style", "security"} }
@@ -43,16 +43,31 @@ func (r *EnforceTlsVerification) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func (r *EnforceTlsVerification) Editor() recipe.TreeVisitor {
-	return visitor.Init(&enforceTlsVerificationVisitor{})
+func (r *EnforceTlsVerification) DataTables() []recipe.DataTableDescriptor {
+	return []recipe.DataTableDescriptor{TlsConfigurationHolds.Descriptor()}
+}
+
+func (r *EnforceTlsVerification) InitialValue(*recipe.ExecutionContext) any {
+	return newTlsConfigProvenance()
+}
+func (r *EnforceTlsVerification) Scanner(acc any) recipe.TreeVisitor {
+	return visitor.Init(&tlsFlow{tlsConfigProvenance: acc.(*tlsConfigProvenance)})
+}
+func (r *EnforceTlsVerification) EditorWithData(acc any) recipe.TreeVisitor {
+	data := acc.(*tlsConfigProvenance)
+	data.resolve()
+	return visitor.Init(&enforceTlsVerificationVisitor{provenance: data})
 }
 
 type enforceTlsVerificationVisitor struct {
 	visitor.GoVisitor
 	configuration *golang.Composite
+	provenance    *tlsConfigProvenance
+	sourcePath    string
 }
 
 func (v *enforceTlsVerificationVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
+	v.sourcePath = cu.SourcePath
 	if strings.HasSuffix(cu.SourcePath, "_test.go") || isVendoredGoSource(cu.SourcePath) {
 		return cu
 	}
@@ -66,8 +81,20 @@ var tlsVerificationEnabled = template.ExpressionTemplate(fmt.Sprintf("!%s", tlsS
 func (v *enforceTlsVerificationVisitor) VisitComposite(c *golang.Composite, p any) java.J {
 	previous := v.configuration
 	v.configuration = nil
-	if isTlsConfigurationType(c.Type) && !hasCustomTlsVerifier(c) {
-		v.configuration = c
+	if reason, scanned := v.provenance.holds[c.ID]; scanned && isTlsConfigurationType(c.Type) {
+		if hasCustomTlsVerifier(c) {
+			reason = "custom verification callback in configuration literal"
+		}
+		if reason == "" {
+			v.configuration = c
+		} else if ctx, ok := p.(*recipe.ExecutionContext); ok {
+			for _, e := range c.Elements.Elements {
+				if kv, ok := e.Element.(*golang.KeyValue); ok && tlsFieldName(kv) == "InsecureSkipVerify" && isPredeclared(kv.Value.Element, "true") {
+					TlsConfigurationHolds.InsertRow(ctx, TlsConfigurationHoldRow{v.sourcePath, c.ID.String(), reason})
+					break
+				}
+			}
+		}
 	}
 	result := v.GoVisitor.VisitComposite(c, p)
 	v.configuration = previous
