@@ -23,9 +23,12 @@ type discardHazard struct{ source, expression, reason string }
 type discardAcc struct {
 	versions *goModuleVersions
 	hazards  []discardHazard
+	packages map[string]map[string]bool
 }
 
-func newDiscardAcc() *discardAcc { return &discardAcc{versions: newGoModuleVersions()} }
+func newDiscardAcc() *discardAcc {
+	return &discardAcc{versions: newGoModuleVersions(), packages: map[string]map[string]bool{}}
+}
 
 type discardScanner struct {
 	visitor.GoVisitor
@@ -36,6 +39,15 @@ func (v *discardScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 	return visitor.Init(&goModuleScanner{acc: v.acc.versions}).Visit(gm, p)
 }
 func (v *discardScanner) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
+	key := readDirPackage(cu)
+	names := v.acc.packages[key]
+	if names == nil {
+		names = map[string]bool{}
+		v.acc.packages[key] = names
+	}
+	for _, statement := range cu.Statements {
+		readDirPackageNames(statement.Element, names)
+	}
 	// Test and vendor sources participate: their writes can affect the same
 	// standard-library variables even though vendor references are not edited.
 	for _, ref := range discardReferences(cu) {
@@ -212,13 +224,24 @@ func (v *discardInventory) VisitIdentifier(id *java.Identifier, p any) java.J {
 
 // Reuse an existing unshadowed io qualifier, or pick a fresh one. Dot imports
 // require an import-usage proof the current cleanup service does not provide.
-func discardQualifier(cu *golang.CompilationUnit) (string, bool, string) {
+func discardQualifier(cu *golang.CompilationUnit, acc *discardAcc) (string, bool, string) {
 	names := map[string]bool{}
 	bindings := map[string]bool{}
+	for name := range acc.packages[readDirPackage(cu)] {
+		names[name] = true
+	}
+	importNames := map[*java.Identifier]bool{}
+	if cu.Imports != nil {
+		for _, rp := range cu.Imports.Elements {
+			if rp.Element.Alias != nil {
+				importNames[rp.Element.Alias.Element] = true
+			}
+		}
+	}
 	visitor.Walk(cu, func(t java.Tree) bool {
 		if id, ok := t.(*java.Identifier); ok {
 			names[id.Name] = true
-			if id.FieldType != nil {
+			if !importNames[id] && (id.FieldType != nil || !matcher.IsOfClassType(id.Type, "io")) {
 				bindings[id.Name] = true
 			}
 		}
@@ -273,7 +296,7 @@ func (v *discardEditor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) 
 	if len(refs) == 0 {
 		return cu
 	}
-	q, add, importReason := discardQualifier(cu)
+	q, add, importReason := discardQualifier(cu, v.acc)
 	for _, ref := range refs {
 		if _, reason, _ := v.acc.decision(cu, ref, importReason); reason == "" {
 			v.replacements[ref.expr.GetID()] = true

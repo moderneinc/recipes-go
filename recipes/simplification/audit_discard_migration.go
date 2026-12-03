@@ -72,7 +72,7 @@ func (v *auditDiscardVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p
 		if len(refs) == 0 {
 			return cu
 		}
-		_, _, importReason := discardQualifier(cu)
+		_, _, importReason := discardQualifier(cu, v.acc)
 		for _, ref := range refs {
 			version, reason, hazard := v.acc.decision(cu, ref, importReason)
 			DiscardMigrationTable.InsertRow(ctx, DiscardMigrationRow{SourcePath: cu.SourcePath, ReferenceExpression: strings.TrimSpace(printer.Print(ref.expr)), Package: ref.pkg, ResolvedBinding: ref.resolved, ReferenceKind: ref.kind, ModuleGoVersion: version, Eligible: reason == "", HoldReason: reason, BlockingSourcePath: hazard.source, BlockingExpression: hazard.expression})
