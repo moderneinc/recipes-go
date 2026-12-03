@@ -6,6 +6,7 @@ package style
 
 import (
 	"go/token"
+	"go/types"
 	"path"
 	"strings"
 
@@ -70,6 +71,7 @@ type tlsFlow struct {
 	visitor.GoVisitor
 	*tlsConfigProvenance
 	pkg      string
+	imports  map[string]bool
 	function *tlsFunction
 }
 
@@ -226,13 +228,27 @@ func tlsMayCarryConfig(t java.JavaType, seen map[java.JavaType]bool) bool {
 				return true
 			}
 		}
+		name := matcher.GetFullyQualifiedName(x.Type)
+		if name == "map" && len(x.TypeParameters) == 2 || name == "chan" && len(x.TypeParameters) == 1 {
+			return false
+		}
 		return tlsMayCarryConfig(x.Type, seen)
 	case *java.JavaTypeGenericTypeVariable:
 		return true
 	case *java.JavaTypeArray:
 		return tlsMayCarryConfig(x.ElemType, seen)
 	case *java.JavaTypeClass:
-		if x.FullyQualifiedName == "interface{}" || x.FullyQualifiedName == "any" {
+		if x.Kind == "Interface" || x.FullyQualifiedName == "interface{}" || x.FullyQualifiedName == "any" {
+			return true
+		}
+		if len(x.Members) == 0 {
+			// Named containers and shallow structs have no underlying type here.
+			// Only compiler-qualified basic types prove that no config is carried.
+			if name, ok := types.Universe.Lookup(x.FullyQualifiedName).(*types.TypeName); ok {
+				if _, basic := name.Type().Underlying().(*types.Basic); basic {
+					return false
+				}
+			}
 			return true
 		}
 		for _, field := range x.Members {
@@ -240,10 +256,18 @@ func tlsMayCarryConfig(t java.JavaType, seen map[java.JavaType]bool) bool {
 				return true
 			}
 		}
+	case *java.JavaTypeShallowClass:
+		return true
 	}
 	return false
 }
 func (f *tlsFlow) VisitCompilationUnit(c *golang.CompilationUnit, p any) java.J {
+	f.imports = map[string]bool{}
+	if c.Imports != nil {
+		for _, imp := range c.Imports.Elements {
+			f.imports[imp.Element.Path()] = true
+		}
+	}
 	f.pkg = path.Dir(strings.ReplaceAll(c.SourcePath, "\\", "/"))
 	if c.PackageDecl != nil && c.PackageDecl.Element != nil {
 		f.pkg += "\x00" + c.PackageDecl.Element.Name
@@ -305,7 +329,7 @@ func (f *tlsFlow) VisitComposite(c *golang.Composite, p any) java.J {
 		for _, e := range c.Elements.Elements {
 			if kv, ok := e.Element.(*golang.KeyValue); ok {
 				f.link(n, f.expr(kv.Value.Element))
-				if matcher.GetFullyQualifiedName(c.Type) == "map" {
+				if !tlsCompositeFieldKey(c, kv.Key) {
 					f.link(n, f.expr(kv.Key))
 				}
 			} else {
@@ -314,6 +338,25 @@ func (f *tlsFlow) VisitComposite(c *golang.Composite, p any) java.J {
 		}
 	}
 	return f.GoVisitor.VisitComposite(c, p)
+}
+
+func tlsCompositeFieldKey(c *golang.Composite, key java.Expression) bool {
+	id, ok := key.(*java.Identifier)
+	if !ok {
+		return false
+	}
+	t := c.Type
+	if parameterized, ok := t.(*java.JavaTypeParameterized); ok {
+		t = parameterized.Type
+	}
+	if class, ok := t.(*java.JavaTypeClass); ok {
+		for _, field := range class.Members {
+			if field.Name == id.Name {
+				return true
+			}
+		}
+	}
+	return false
 }
 func (f *tlsFlow) assignment(lhs, rhs java.Expression) {
 	if field, ok := tlsUnwrapParentheses(lhs).(*java.FieldAccess); ok && isTlsCallbackField(field) {
@@ -425,7 +468,7 @@ func (f *tlsFlow) VisitExpression(e java.Expression, p any) java.J {
 		if !selectorName && id.FieldType != nil && id.FieldType.FlagsBitMap&16 == 0 {
 			f.referenced[id.FieldType] = f.pkg
 		}
-		if tlsMayCarryConfig(id.Type, map[java.JavaType]bool{}) && id.FieldType == nil && id.Name != "_" && id.Name != "" && java.FindMarker[golang.Builtin](id.Markers) == nil {
+		if tlsMayCarryConfig(id.Type, map[java.JavaType]bool{}) && id.FieldType == nil && !f.imports[matcher.GetFullyQualifiedName(id.Type)] && id.Name != "_" && id.Name != "" && java.FindMarker[golang.Builtin](id.Markers) == nil {
 			// Type names have no variable binding, and are not value uses.
 			parent := f.Cursor().Parent()
 			isType := false
@@ -434,9 +477,34 @@ func (f *tlsFlow) VisitExpression(e java.Expression, p any) java.J {
 				case *golang.CompilationUnit:
 					isType = true
 				case *golang.KeyValue:
-					isType = x.Key == id
+					if outer := parent.Parent(); outer != nil && x.Key == id {
+						if c, ok := outer.Value().(*golang.Composite); ok {
+							isType = tlsCompositeFieldKey(c, id)
+						}
+					}
 				case *golang.TypeDecl:
 					isType = true
+				case *golang.PointerType:
+					isType = x.Elem == id
+				case *golang.ArrayType:
+					isType = x.ElementType == id
+				case *java.ArrayType:
+					isType = x.ElementType == id
+				case *golang.MapType:
+					isType = x.Key.Element == id || x.Value == id
+				case *golang.Channel:
+					isType = x.Value == id
+				case *java.ParameterizedType, *java.TypeParameter:
+					isType = true
+				case *java.ControlParentheses:
+					if outer := parent.Parent(); outer != nil {
+						switch owner := outer.Value().(type) {
+						case *java.TypeCast:
+							isType = owner.Clazz == x
+						case *golang.TypeAssertion:
+							isType = owner.AssertedType == x
+						}
+					}
 				case *golang.Composite:
 					isType = x.TypeExpr == id
 				case *java.FieldAccess:
