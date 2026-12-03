@@ -141,3 +141,35 @@ func TestMinMaxPreservesExcludedFiles(t *testing.T) {
 			test.GoMod("module example.com/app\n\ngo 1.21\n"), test.Golang(source).WithPath(path))
 	}
 }
+
+func TestMinMaxKeepsUnsafeConstantExpressions(t *testing.T) {
+	test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{}).RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
+		test.Golang(`
+   package p
+
+   import (
+    "math"
+    "unsafe"
+   )
+
+   func f() int {
+    return int(math.Min(float64(unsafe.Sizeof(0)) + 0.5, 2.5))
+   }
+  `))
+}
+
+func TestMinMaxNormalizesNestedModulePaths(t *testing.T) {
+	test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{}).RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n").WithPath("./go.mod"),
+		test.GoMod("module example.com/legacy\n\ngo 1.20\n").WithPath("./legacy/go.mod"),
+		test.Golang(`
+   package p
+
+   import "math"
+
+   func f(x float64) float64 {
+    return math.Min(x, 2)
+   }
+  `).WithPath("./legacy/main.go"))
+}
