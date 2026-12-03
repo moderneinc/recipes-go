@@ -5,7 +5,6 @@ package simplification
 
 import (
 	"path"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -222,63 +221,8 @@ func (v *discardInventory) VisitIdentifier(id *java.Identifier, p any) java.J {
 	return v.GoVisitor.VisitIdentifier(id, p)
 }
 
-// Reuse an existing unshadowed io qualifier, or pick a fresh one. Dot imports
-// require an import-usage proof the current cleanup service does not provide.
 func discardQualifier(cu *golang.CompilationUnit, acc *discardAcc) (string, bool, string) {
-	names := map[string]bool{}
-	bindings := map[string]bool{}
-	for name := range acc.packages[readDirPackage(cu)] {
-		names[name] = true
-	}
-	importNames := map[*java.Identifier]bool{}
-	if cu.Imports != nil {
-		for _, rp := range cu.Imports.Elements {
-			if rp.Element.Alias != nil {
-				importNames[rp.Element.Alias.Element] = true
-			}
-		}
-	}
-	visitor.Walk(cu, func(t java.Tree) bool {
-		if id, ok := t.(*java.Identifier); ok {
-			names[id.Name] = true
-			if !importNames[id] && (id.FieldType != nil || !matcher.IsOfClassType(id.Type, "io")) {
-				bindings[id.Name] = true
-			}
-		}
-		return true
-	})
-	if cu.Imports != nil {
-		for _, rp := range cu.Imports.Elements {
-			imp := rp.Element
-			pkg := imp.Path()
-			q := path.Base(pkg)
-			if imp.Alias != nil {
-				q = imp.Alias.Element.Name
-			}
-			names[q] = true
-			if pkg == "io/ioutil" && q == "." {
-				return "", false, "dot ioutil import requires import-usage review"
-			}
-			if pkg != "io" {
-				continue
-			}
-			if q == "." || q == "_" {
-				return "", false, "dot or blank io import requires import-usage review"
-			}
-			if bindings[q] {
-				return "", false, "existing io qualifier may be shadowed"
-			}
-			return q, false, ""
-		}
-	}
-	q := "io"
-	for i := 1; names[q]; i++ {
-		q = "rewriteio"
-		if i > 1 {
-			q += strconv.Itoa(i)
-		}
-	}
-	return q, true, ""
+	return ioutilQualifier(cu, acc.packages, "io")
 }
 
 var discardValue = template.ExpressionTemplate("io.Discard").Imports("io").Build()

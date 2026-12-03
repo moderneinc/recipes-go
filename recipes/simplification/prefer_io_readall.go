@@ -5,8 +5,6 @@
 package simplification
 
 import (
-	"fmt"
-
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
@@ -37,19 +35,9 @@ func (r *PreferIoReadAll) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func preferIoReadAllImpl() recipe.Recipe {
-	return template.NewRecipe(
-		template.RecipeName("org.openrewrite.golang.codequality.PreferIoReadAll$Impl"),
-		template.WithDisplayName("ioutil.ReadAll → io.ReadAll"),
-		template.WithBefore(fmt.Sprintf(`ioutil.ReadAll(%s)`, raR), template.Imports("io/ioutil")),
-		template.WithAfter(fmt.Sprintf(`io.ReadAll(%s)`, raR), template.Imports("io"), template.SourceImports("io")),
-		template.WithCaptures(raR),
-	)
-}
-
 func (r *PreferIoReadAll) Editor() recipe.TreeVisitor {
-	return r.EditorWithData(newGoModuleVersions())
+	return r.EditorWithData(newReadDirAcc())
 }
 func (r *PreferIoReadAll) EditorWithData(acc any) recipe.TreeVisitor {
-	return &ioutilVersionGate{versions: acc.(*goModuleVersions), delegate: preferIoReadAllImpl().Editor()}
+	return newIoutilCallEditor(acc, "ReadAll", "io", "ReadAll", raR)
 }

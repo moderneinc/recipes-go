@@ -5,8 +5,6 @@
 package simplification
 
 import (
-	"fmt"
-
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
@@ -41,19 +39,9 @@ func (r *PreferOsMkdirTemp) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func preferOsMkdirTempImpl() recipe.Recipe {
-	return template.NewRecipe(
-		template.RecipeName("org.openrewrite.golang.codequality.PreferOsMkdirTemp$Impl"),
-		template.WithDisplayName("ioutil.TempDir → os.MkdirTemp"),
-		template.WithBefore(fmt.Sprintf(`ioutil.TempDir(%s, %s)`, tdDir, tdPat), template.Imports("io/ioutil")),
-		template.WithAfter(fmt.Sprintf(`os.MkdirTemp(%s, %s)`, tdDir, tdPat), template.Imports("os"), template.SourceImports("os")),
-		template.WithCaptures(tdDir, tdPat),
-	)
-}
-
 func (r *PreferOsMkdirTemp) Editor() recipe.TreeVisitor {
-	return r.EditorWithData(newGoModuleVersions())
+	return r.EditorWithData(newReadDirAcc())
 }
 func (r *PreferOsMkdirTemp) EditorWithData(acc any) recipe.TreeVisitor {
-	return &ioutilVersionGate{versions: acc.(*goModuleVersions), delegate: preferOsMkdirTempImpl().Editor()}
+	return newIoutilCallEditor(acc, "TempDir", "os", "MkdirTemp", tdDir, tdPat)
 }
