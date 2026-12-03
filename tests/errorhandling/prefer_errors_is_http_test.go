@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsHttpServerClosedEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsHttpServerClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -40,6 +41,7 @@ func TestPreferErrorsIsHttpServerClosedEqual(t *testing.T) {
 func TestPreferErrorsIsHttpServerClosedNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsHttpServerClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -66,6 +68,7 @@ func TestPreferErrorsIsHttpServerClosedNotEqual(t *testing.T) {
 func TestPreferErrorsIsHttpServerClosedNoChangeNil(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsHttpServerClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -80,6 +83,7 @@ func TestPreferErrorsIsHttpServerClosedNoChangeNil(t *testing.T) {
 func TestPreferErrorsIsHttpServerClosedNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsHttpServerClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 

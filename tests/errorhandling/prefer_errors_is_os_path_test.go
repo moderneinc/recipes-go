@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsOsInvalidEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOsInvalid{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -40,6 +41,7 @@ func TestPreferErrorsIsOsInvalidEqual(t *testing.T) {
 func TestPreferErrorsIsOsInvalidNoChangeNil(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOsInvalid{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -54,6 +56,7 @@ func TestPreferErrorsIsOsInvalidNoChangeNil(t *testing.T) {
 func TestPreferErrorsIsOsInvalidNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOsInvalid{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
