@@ -336,6 +336,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&expstd.MigrateXExpConstraintsToStdlib{}, golang, codeQuality, migrationCategory, expStdCategory)
 	r.Register(&expstd.MigrateXExpSlogToStdlib{}, golang, codeQuality, migrationCategory, expStdCategory)
 	r.Register(&expstd.RemoveXExpDependency{}, golang, codeQuality, migrationCategory, expStdCategory)
+	r.Register(&expstd.AuditXExpModules{}, golang, codeQuality, migrationCategory, expStdCategory)
 	r.Register(&expstd.FindXExpUsage{}, golang, codeQuality, migrationCategory, expStdCategory)
 
 	// Migration — newrelic-telemetry-sdk-go to the OpenTelemetry Go SDK

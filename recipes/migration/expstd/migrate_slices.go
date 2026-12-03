@@ -56,7 +56,7 @@ type migrateSlicesVisitor struct {
 
 func (v *migrateSlicesVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	pkg := pathswap.Qualifier(cu, expSlices)
-	if pkg == "" || !v.acc.atLeast(go121) {
+	if pkg == "" || !v.acc.atLeast(cu.SourcePath, go121) {
 		return cu
 	}
 	// Both imports would bind the same package name, and the standard library

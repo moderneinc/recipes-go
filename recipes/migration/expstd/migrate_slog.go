@@ -59,7 +59,7 @@ type migrateSlogVisitor struct {
 
 func (v *migrateSlogVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	pkg := pathswap.Qualifier(cu, expSlog)
-	if pkg == "" || !v.acc.atLeast(go121) {
+	if pkg == "" || !v.acc.atLeast(cu.SourcePath, go121) {
 		return cu
 	}
 	// Both imports bind the same name, and the standard library one already
