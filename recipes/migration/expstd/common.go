@@ -129,6 +129,19 @@ type goVersionScanner struct {
 	acc *moduleAcc
 }
 
+func (a *moduleAcc) recordUnparsedModule(failed *java.ParseError) {
+	if path.Base(moduleSourcePath(failed.SourcePath)) == "go.mod" {
+		a.modules[path.Dir(moduleSourcePath(failed.SourcePath))] = ""
+	}
+}
+
+func (v *goVersionScanner) PreVisit(t java.Tree, p any) java.Tree {
+	if failed, ok := t.(*java.ParseError); ok {
+		v.acc.recordUnparsedModule(failed)
+	}
+	return t
+}
+
 func (v *goVersionScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 	v.acc.addModule(gm)
 	return gm

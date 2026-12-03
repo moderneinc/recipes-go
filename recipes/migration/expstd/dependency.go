@@ -27,7 +27,7 @@ func (r *RemoveXExpDependency) DisplayName() string {
 	return "Remove the `golang.org/x/exp` requirement once unused"
 }
 func (r *RemoveXExpDependency) Description() string {
-	return "Drop a direct `require golang.org/x/exp` directive only when the owning module has parsed Go sources and none still imports x/exp. Sources in nested or sibling modules are considered separately. Preserve indirect requirements and modules with no parsed source evidence. Does not migrate source or edit go.sum; run `go mod tidy` afterwards."
+	return "Drop a direct `require golang.org/x/exp` directive only when the owning module has parsed Go sources and none still imports x/exp. Sources in nested or sibling modules are considered separately. Preserve indirect requirements, known unparsed Go inputs, and modules without trusted resolution excluding x/exp from the build list. This retains version floors still needed transitively. Does not migrate source or edit go.sum; run `go mod tidy` afterwards."
 }
 func (r *RemoveXExpDependency) Tags() []string {
 	return []string{"migration", "stdlib", "gomod"}
@@ -46,7 +46,8 @@ func (r *RemoveXExpDependency) EditorWithData(acc any) recipe.TreeVisitor {
 // Keep source ownership until all go.mod files have been scanned, regardless of scan order.
 type expUsageAcc struct {
 	moduleAcc
-	sources []expSourceUsage
+	sources  []expSourceUsage
+	unparsed []string
 }
 
 func newExpUsageAcc() *expUsageAcc {
@@ -63,6 +64,17 @@ type expUsageScanner struct {
 	visitor.GoVisitor
 	acc            *expUsageAcc
 	migrateSources bool
+}
+
+func (v *expUsageScanner) PreVisit(t java.Tree, p any) java.Tree {
+	if failed, ok := t.(*java.ParseError); ok {
+		name := moduleSourcePath(failed.SourcePath)
+		if strings.HasSuffix(name, ".go") || path.Base(name) == "go.mod" {
+			v.acc.unparsed = append(v.acc.unparsed, name)
+		}
+		v.acc.recordUnparsedModule(failed)
+	}
+	return t
 }
 
 func (v *expUsageScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
@@ -90,10 +102,32 @@ type removeExpRequireEditor struct {
 }
 
 func (v *removeExpRequireEditor) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
-	if !v.acc.unusedInModule(gm.SourcePath, false) {
+	if v.acc.removalHoldReason(gm, false) != "" {
 		return gm
 	}
 	return migration.RemoveRequire(gm, expModule)
+}
+
+// A pruned module graph cannot prove that a selected dependency is disposable.
+// Keep its version floor unless trusted resolution already excludes it.
+func (a *expUsageAcc) removalHoldReason(gm *golang.GoMod, migrateSources bool) string {
+	for _, sourcePath := range a.unparsed {
+		owner, _, found := a.moduleFor(sourcePath)
+		if found && owner == path.Dir(moduleSourcePath(gm.SourcePath)) {
+			return "module has unparsed Go inputs"
+		}
+	}
+	if !a.unusedInModule(gm.SourcePath, migrateSources) {
+		return "no parsed source evidence or remaining x/exp imports"
+	}
+	resolved := java.FindMarker[golang.GoResolutionResult](gm.Markers)
+	if resolved == nil || resolved.ResolutionStatus != golang.GoResolutionResolved || len(resolved.ResolvedDependencies) == 0 {
+		return "trusted module build list is unavailable"
+	}
+	if resolved.FindResolved(expModule) != nil {
+		return "x/exp remains in the selected module build list"
+	}
+	return ""
 }
 
 // Only the composite may account for source changes it performs in this execution.

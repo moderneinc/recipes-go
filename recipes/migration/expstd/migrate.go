@@ -26,7 +26,7 @@ func (r *MigrateXExpToStdlib) DisplayName() string {
 	return "Migrate `golang.org/x/exp` to the standard library"
 }
 func (r *MigrateXExpToStdlib) Description() string {
-	return "Migrate `golang.org/x/exp/slices`, `golang.org/x/exp/maps`, `golang.org/x/exp/constraints` and `golang.org/x/exp/slog` to the `slices`, `maps`, `cmp` and `log/slog` packages that absorbed them, and drop the `golang.org/x/exp` requirement once nothing needs it. Each rewrite is gated on the module's `go` directive, and a file using API the standard library never took — the numeric constraints, or the pre-2023 boolean comparators — is left for review. Run `go mod tidy` afterwards to sync go.sum."
+	return "Migrate `golang.org/x/exp/slices`, `golang.org/x/exp/maps`, `golang.org/x/exp/constraints` and `golang.org/x/exp/slog` to the `slices`, `maps`, `cmp` and `log/slog` packages that absorbed them, and drop the `golang.org/x/exp` requirement only when owned sources no longer import it and trusted resolution already excludes it from the build list. Otherwise retain its version floor for `go mod tidy`. Each rewrite is gated on the module's `go` directive, and a file using API the standard library never took — the numeric constraints, or the pre-2023 boolean comparators — is left for review. Run `go mod tidy` afterwards to sync go.sum."
 }
 func (r *MigrateXExpToStdlib) Tags() []string {
 	return []string{"migration", "stdlib", "slices", "maps", "slog"}
@@ -58,7 +58,7 @@ func (v *migrateXExpEditor) VisitCompilationUnit(cu *golang.CompilationUnit, p a
 }
 
 func (v *migrateXExpEditor) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
-	if !v.acc.unusedInModule(gm.SourcePath, true) {
+	if v.acc.removalHoldReason(gm, true) != "" {
 		return gm
 	}
 	return migration.RemoveRequire(gm, expModule)

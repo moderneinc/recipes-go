@@ -17,6 +17,8 @@ type XExpModuleRow struct {
 	SourcePath              string
 	ModuleGoVersion         string
 	ParsedSources           int
+	UnparsedInputs          int
+	RemovalHoldReason       string
 	ImportingSources        int
 	RemainingAfterMigration int
 	DirectRequirement       bool
@@ -29,6 +31,8 @@ var XExpModuleTable = recipe.NewDataTable[XExpModuleRow](
 	[]recipe.ColumnDescriptor{
 		{Name: "sourcePath", DisplayName: "Source path", Description: "Module go.mod path.", Type: "String"},
 		{Name: "moduleGoVersion", DisplayName: "Module Go version", Description: "Module go directive, empty when absent.", Type: "String"},
+		{Name: "unparsedInputs", DisplayName: "Unparsed inputs", Description: "Known Go source or module parse failures belonging to this module.", Type: "Integer"},
+		{Name: "removalHoldReason", DisplayName: "Removal hold reason", Description: "Why the composite preserves a direct requirement, including missing resolution or incomplete input coverage.", Type: "String"},
 		{Name: "parsedSources", DisplayName: "Parsed sources", Description: "Loaded parsed sources owned by this module, excluding nested modules.", Type: "Integer"},
 		{Name: "importingSources", DisplayName: "Importing sources", Description: "Owned sources currently importing any x/exp package.", Type: "Integer"},
 		{Name: "remainingAfterMigration", DisplayName: "Remaining after migration", Description: "Owned sources still importing x/exp after the composite's planned edits.", Type: "Integer"},
@@ -78,8 +82,17 @@ func (v *auditXExpModules) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 			}
 		}
 	}
-	row.RemoveNow = row.DirectRequirement && v.acc.unusedInModule(gm.SourcePath, false)
-	row.RemoveAfterMigration = row.DirectRequirement && v.acc.unusedInModule(gm.SourcePath, true)
+	row.RemoveNow = row.DirectRequirement && v.acc.removalHoldReason(gm, false) == ""
+	row.RemoveAfterMigration = row.DirectRequirement && v.acc.removalHoldReason(gm, true) == ""
+	if row.DirectRequirement {
+		row.RemovalHoldReason = v.acc.removalHoldReason(gm, true)
+	}
+	for _, sourcePath := range v.acc.unparsed {
+		owner, _, found := v.acc.moduleFor(sourcePath)
+		if found && owner == dir {
+			row.UnparsedInputs++
+		}
+	}
 	XExpModuleTable.InsertRow(ctx, row)
 	return gm
 }

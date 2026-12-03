@@ -101,24 +101,24 @@ func TestExpStandaloneCleanupKeepsImportedDependency(t *testing.T) {
 	require.Equal(t, expMod("1.23"), out["go.mod"])
 	require.Equal(t, source, out["main.go"])
 }
-func TestExpDependencyCleanupIsPerModule(t *testing.T) {
+func TestExpUnresolvedModuleRequirementsArePreserved(t *testing.T) {
 	imported := `package p;import "golang.org/x/exp/rand";func f()uint64{return rand.Uint64()}`
 	out := expRewrite(t, &expstd.RemoveXExpDependency{}, expFile{"go.mod", expMod("1.23")}, expFile{"main.go", "package p"}, expFile{"nested/go.mod", expMod("1.23")}, expFile{"nested/main.go", imported})
-	require.NotContains(t, out["go.mod"], "require golang.org/x/exp")
+	require.Contains(t, out["go.mod"], "require golang.org/x/exp")
 	require.Equal(t, expMod("1.23"), out["nested/go.mod"])
 }
 func TestExpCleanupNeedsOwnedSourceEvidence(t *testing.T) {
 	for _, r := range []recipe.ScanningRecipe{&expstd.RemoveXExpDependency{}, &expstd.MigrateXExpToStdlib{}} {
 		out := expRewrite(t, r, expFile{"go.mod", expMod("1.23")}, expFile{"nested/go.mod", expMod("1.23")}, expFile{"nested/main.go", "package p"})
 		require.Equal(t, expMod("1.23"), out["go.mod"])
-		require.NotContains(t, out["nested/go.mod"], "require golang.org/x/exp")
+		require.Contains(t, out["nested/go.mod"], "require golang.org/x/exp")
 	}
 }
 func TestExpCompositeRespectsNestedModules(t *testing.T) {
 	source := `package p;import "golang.org/x/exp/slices";func f(s []int)bool{return slices.Contains(s,1)}`
 	out := expRewrite(t, &expstd.MigrateXExpToStdlib{}, expFile{"go.mod", expMod("1.23")}, expFile{"main.go", source}, expFile{"nested/go.mod", expMod("1.20")}, expFile{"nested/main.go", source})
 	require.NotContains(t, out["main.go"], "golang.org/x/exp")
-	require.NotContains(t, out["go.mod"], "require golang.org/x/exp")
+	require.Contains(t, out["go.mod"], "require golang.org/x/exp")
 	require.Equal(t, source, out["nested/main.go"])
 	require.Equal(t, expMod("1.20"), out["nested/go.mod"])
 }

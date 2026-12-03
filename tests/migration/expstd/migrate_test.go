@@ -11,7 +11,7 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/test"
 )
 
-// The whole module moves and the x/exp requirement goes with it.
+// Source imports move, while the requirement stays until module resolution proves it unused.
 func TestMigrateWholeModule(t *testing.T) {
 	test.NewRecipeSpec().WithRecipe(&expstd.MigrateXExpToStdlib{}).RewriteRun(t,
 		test.GoProject("psrpc",
@@ -23,14 +23,6 @@ func TestMigrateWholeModule(t *testing.T) {
 				require (
 					github.com/redis/go-redis/v9 v9.7.0
 					golang.org/x/exp v0.0.0-20240103183307-be819d1f06fc
-				)
-			`, `
-				module example.com/psrpc
-
-				go 1.23
-
-				require (
-					github.com/redis/go-redis/v9 v9.7.0
 				)
 			`),
 			test.Golang(`
@@ -300,10 +292,6 @@ func TestMigrateKeysSortedWithXExpSlices(t *testing.T) {
 				go 1.25
 
 				require golang.org/x/exp v0.0.0-20240103183307-be819d1f06fc
-			`, `
-				module example.com/coroot
-
-				go 1.25
 			`),
 			test.Golang(`
 				package db

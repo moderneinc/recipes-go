@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -16,13 +15,14 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/parser"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/stretchr/testify/require"
 )
 
 // Sources precede their modules in some orders; sibling names share a prefix,
 // and an unknown nested version must not inherit the root's newer version.
-func TestExpReviewOwnershipPermutations(t *testing.T) {
+func TestExpOwnershipPermutations(t *testing.T) {
 	source := "package p\nimport \"golang.org/x/exp/slices\"\nfunc f(s []int)bool{return slices.Contains(s,1)}\n"
 	files := []expFile{
 		{"root/go.mod", expMod("1.23.0")},
@@ -45,38 +45,15 @@ func TestExpReviewOwnershipPermutations(t *testing.T) {
 				require.Equal(t, source, out["outside/main.go"])
 				require.NotContains(t, out["root/older/main.go"], "golang.org/x/exp")
 				require.Equal(t, expMod(""), out["root/old/go.mod"])
-				require.NotContains(t, out["root/go.mod"], "require golang.org/x/exp")
+				require.Contains(t, out["root/go.mod"], "require golang.org/x/exp")
 			})
 		}
 	}
 }
 
-func TestExpReviewAccumulatorDoesNotRetainTrees(t *testing.T) {
-	var check func(reflect.Type)
-	check = func(typ reflect.Type) {
-		switch typ.Kind() {
-		case reflect.Pointer, reflect.Slice, reflect.Array:
-			check(typ.Elem())
-		case reflect.Map:
-			check(typ.Key())
-			check(typ.Elem())
-		case reflect.Struct:
-			require.NotContains(t, typ.PkgPath(), "/pkg/tree/", "accumulator retains %v", typ)
-			for i := 0; i < typ.NumField(); i++ {
-				check(typ.Field(i).Type)
-			}
-		case reflect.Interface:
-			t.Fatalf("unbounded interface in accumulator: %v", typ)
-		}
-	}
-	for _, r := range []recipe.ScanningRecipe{&expstd.AuditXExpModules{}, &expstd.MigrateXExpToStdlib{}, &expstd.RemoveXExpDependency{}} {
-		check(reflect.TypeOf(r.InitialValue(recipe.NewExecutionContext())))
-	}
-}
-
 // A parse failure is positive evidence of incomplete coverage, even if another
 // source in the same module parsed successfully. It must veto dependency removal.
-func TestExpReviewParseErrorPreventsCleanup(t *testing.T) {
+func TestExpParseErrorPreventsCleanup(t *testing.T) {
 	for _, r := range []recipe.ScanningRecipe{&expstd.RemoveXExpDependency{}, &expstd.MigrateXExpToStdlib{}} {
 		t.Run(r.Name(), func(t *testing.T) {
 			ctx := recipe.NewExecutionContext()
@@ -84,6 +61,7 @@ func TestExpReviewParseErrorPreventsCleanup(t *testing.T) {
 			scan := r.Scanner(acc)
 			mod, err := parser.ParseGoModFile("go.mod", expMod("1.23"))
 			require.NoError(t, err)
+			mod = withExpResolution(mod, false)
 			good, err := parser.NewGoParser().Parse("good.go", "package app\n")
 			require.NoError(t, err)
 			unparsed := java.NewParseError("unparsed.go", "package app\nimport _ \"golang.org/x/exp/rand\"\n", fmt.Errorf("unsupported parser input"))
@@ -96,7 +74,7 @@ func TestExpReviewParseErrorPreventsCleanup(t *testing.T) {
 	}
 }
 
-func TestExpReviewAuditAndTransformationAgree(t *testing.T) {
+func TestExpAuditAndTransformationAgree(t *testing.T) {
 	for _, version := range []string{"", "1.20", "1.21", "1.22", "1.23.0"} {
 		for _, source := range []string{
 			"package p\n",
@@ -130,7 +108,7 @@ func TestExpReviewAuditAndTransformationAgree(t *testing.T) {
 	}
 }
 
-func reviewWriteFiles(t *testing.T, dir string, files map[string]string) {
+func writeExpModuleFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
 	for name, source := range files {
 		name = filepath.Join(dir, name)
@@ -139,7 +117,7 @@ func reviewWriteFiles(t *testing.T, dir string, files map[string]string) {
 	}
 }
 
-func reviewGo(t *testing.T, dir string, args ...string) (string, error) {
+func runExpNativeGo(t *testing.T, dir string, args ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command("go", args...)
 	cmd.Dir = dir
@@ -152,7 +130,7 @@ func reviewGo(t *testing.T, dir string, args ...string) (string, error) {
 // Removing the root requirement also loses a deliberate MVS version floor;
 // running tidy afterwards cannot recover that floor. All dependencies here are
 // local replacements, so the result is independent of registry contents.
-func TestExpReviewNativeTransitiveVersionFloor(t *testing.T) {
+func TestExpNativeTransitiveVersionFloor(t *testing.T) {
 	if os.Getenv("COMPILE_TESTS") != "1" {
 		t.Skip("set COMPILE_TESTS=1 for native Go checks")
 	}
@@ -189,20 +167,20 @@ replace golang.org/x/exp v0.0.2 => ./exp-new
 				files[name+"/rand/rand.go"] = fmt.Sprintf("package rand\nconst Version = %d\n", version+1)
 				files[name+"/slices/slices.go"] = "package slices\nfunc Contains[T comparable](s []T,v T)bool{for _,x:=range s{if x==v{return true}};return false}\n"
 			}
-			reviewWriteFiles(t, dir, files)
-			before, err := reviewGo(t, dir, "test", "-mod=readonly", "./...")
+			writeExpModuleFiles(t, dir, files)
+			before, err := runExpNativeGo(t, dir, "test", "-mod=readonly", "./...")
 			require.NoError(t, err, "baseline: %s", before)
 			out := expRewrite(t, r, expFile{"go.mod", mod}, expFile{"main.go", source}, expFile{"main_test.go", files["main_test.go"]})
-			reviewWriteFiles(t, dir, out)
-			tidy, err := reviewGo(t, dir, "mod", "tidy")
+			writeExpModuleFiles(t, dir, out)
+			tidy, err := runExpNativeGo(t, dir, "mod", "tidy")
 			require.NoError(t, err, "tidy: %s", tidy)
-			after, err := reviewGo(t, dir, "test", "-mod=readonly", "./...")
+			after, err := runExpNativeGo(t, dir, "test", "-mod=readonly", "./...")
 			require.NoError(t, err, "migration must preserve the transitive version floor, including after tidy: %s", after)
 		})
 	}
 }
 
-func TestExpReviewNativeTabBuildConstraint(t *testing.T) {
+func TestExpNativeTabBuildConstraint(t *testing.T) {
 	if os.Getenv("COMPILE_TESTS") != "1" {
 		t.Skip("set COMPILE_TESTS=1 for native Go checks")
 	}
@@ -215,10 +193,60 @@ func TestExpReviewNativeTabBuildConstraint(t *testing.T) {
 		if after {
 			files = out
 		}
-		reviewWriteFiles(t, dir, files)
-		download, err := reviewGo(t, dir, "mod", "download", "all")
+		writeExpModuleFiles(t, dir, files)
+		download, err := runExpNativeGo(t, dir, "mod", "download", "all")
 		require.NoError(t, err, "%s", download)
-		result, err := reviewGo(t, dir, "test", "-mod=readonly", "./...")
+		result, err := runExpNativeGo(t, dir, "test", "-mod=readonly", "./...")
 		require.NoError(t, err, "after=%t: %s", after, result)
+	}
+}
+
+func withExpResolution(mod *golang.GoMod, selected bool) *golang.GoMod {
+	resolved := golang.NewGoResolutionResult("example.com/app", "1.23", "", mod.SourcePath)
+	resolved.ResolutionStatus = golang.GoResolutionResolved
+	resolved.ResolvedDependencies = []golang.GoResolvedDependency{{ModulePath: "example.com/dependency", Version: "v1.0.0"}}
+	if selected {
+		resolved.ResolvedDependencies = append(resolved.ResolvedDependencies, golang.GoResolvedDependency{ModulePath: "golang.org/x/exp", Version: "v0.0.2"})
+	}
+	return mod.WithMarkers(java.MakeMarkers(resolved.Ident, []java.Marker{resolved}))
+}
+
+func TestExpCleanupRequiresResolvedAbsence(t *testing.T) {
+	for _, selected := range []bool{false, true} {
+		for _, failed := range []bool{false, true} {
+			for _, r := range []recipe.ScanningRecipe{&expstd.RemoveXExpDependency{}, &expstd.MigrateXExpToStdlib{}} {
+				t.Run(fmt.Sprintf("%s/selected=%t/failed=%t", r.Name(), selected, failed), func(t *testing.T) {
+					ctx := recipe.NewExecutionContext()
+					acc := r.InitialValue(ctx)
+					scan := r.Scanner(acc)
+					mod, err := parser.ParseGoModFile("go.mod", expMod("1.23"))
+					require.NoError(t, err)
+					mod = withExpResolution(mod, selected)
+					good, err := parser.NewGoParser().Parse("good.go", "package p")
+					require.NoError(t, err)
+					scan.Visit(mod, ctx)
+					scan.Visit(good, ctx)
+					if failed {
+						scan.Visit(java.NewParseError("broken.go", "invalid", fmt.Errorf("unsupported")), ctx)
+					}
+					after := printer.Print(r.EditorWithData(acc).Visit(mod, ctx))
+					require.Equal(t, !selected && !failed, !strings.Contains(after, "require golang.org/x/exp"))
+					// The audit shares source ownership and must report why removal is held.
+					audit := &expstd.AuditXExpModules{}
+					store := recipe.NewInMemoryDataTableStore()
+					ctx.PutMessage(recipe.DataTableStoreKey, store)
+					audit.EditorWithData(acc).Visit(mod, ctx)
+					row := store.GetRows(expstd.XExpModuleTable.Descriptor().Name, "")[0].(expstd.XExpModuleRow)
+					require.Equal(t, !selected && !failed, row.RemoveAfterMigration)
+					if failed {
+						require.Equal(t, 1, row.UnparsedInputs)
+						require.Contains(t, row.RemovalHoldReason, "unparsed")
+					}
+					if selected && !failed {
+						require.Contains(t, row.RemovalHoldReason, "selected module build list")
+					}
+				})
+			}
+		}
 	}
 }

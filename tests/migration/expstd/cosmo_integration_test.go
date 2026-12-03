@@ -24,7 +24,7 @@ import (
 // EXPSTD_REVIEW_COSMO must be a disposable isolated checkout: this test applies
 // the composite's actual output there. The git manifest includes build-tagged,
 // generated and test sources, rather than just the host's buildable packages.
-func TestExpReviewCosmoTrackedSources(t *testing.T) {
+func TestExpCosmoTrackedSources(t *testing.T) {
 	dir := os.Getenv("EXPSTD_REVIEW_COSMO")
 	if dir == "" {
 		t.Skip("set EXPSTD_REVIEW_COSMO to a disposable Cosmo checkout")
