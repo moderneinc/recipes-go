@@ -84,6 +84,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&simplification.PreferBytesContainsAny{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferStringsContainsAny{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferStringsContainsRune{}, golang, codeQuality, simplify)
+	r.Register(&simplification.AuditHttpRequestContext{}, golang, codeQuality, simplify)
 	r.Register(&simplification.UseHttpNewRequestWithContext{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferOsIsTimeout{}, golang, codeQuality, simplify)
 	r.Register(&simplification.SimplifyErrorsIsNil{}, golang, codeQuality, simplify)

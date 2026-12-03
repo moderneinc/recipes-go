@@ -5,6 +5,7 @@
 package simplification
 
 import (
+	"fmt"
 	"path"
 	"regexp"
 	"strconv"
@@ -37,7 +38,9 @@ func (v *goModuleScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 
 var go116Version = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$`)
 
-func (a *goModuleVersions) version(file string) (string, string) {
+func (a *goModuleVersions) version(file string) (string, string) { return a.atLeast(file, 16) }
+
+func (a *goModuleVersions) atLeast(file string, minimumMinor int) (string, string) {
 	file = strings.ReplaceAll(file, "\\", "/")
 	best := ""
 	for dir := range a.modules {
@@ -58,8 +61,8 @@ func (a *goModuleVersions) version(file string) (string, string) {
 	if major != 1 {
 		return version, "module Go major version unsupported"
 	}
-	if minor < 16 {
-		return version, "module targets Go before 1.16"
+	if minor < minimumMinor {
+		return version, fmt.Sprintf("module targets Go before 1.%d", minimumMinor)
 	}
 	return version, ""
 }
