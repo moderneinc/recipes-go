@@ -67,6 +67,7 @@ func Activate(r *recipe.Registry) {
 	r.Register(&simplification.PreferFilepathClean{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferIoWriteString{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferOsReadDir{}, golang, codeQuality, simplify)
+	r.Register(&simplification.AuditReadDirMigration{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferSlicesSort{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferStrconvAtoi{}, golang, codeQuality, simplify)
 	r.Register(&simplification.PreferStringsBuilderWriteString{}, golang, codeQuality, simplify)
