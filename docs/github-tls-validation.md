@@ -114,12 +114,16 @@ dynamic/unresolved and two were user bindings. These persisted trees lack the
 predeclared binding evidence required for repair; their findings differ from fresh
 source because vendor coverage and project dependency attribution differ.
 
-The SDK revision `53ad1c9` was installed in CLI 4.14.4. Repair run
-`20261203092038-L7QG9` completed all 86 working-set repositories with no source
-edits; audit run `20261203092737-zFaYn` returned the same seventeen rows.
-These runs predate the defined-type conversion fix. The current revision passes
-the full library check and both fresh-source probes above; independent review
-and a persisted-LST rerun are pending, so this PR remains draft.
+The tested conversion-fix revision `885acc1` completed repair run
+`20261203095019-fw8El` in CLI 4.14.4 across all 86 working-set repositories,
+with zero source edits. The audit at SDK revision `53ad1c9`, run
+`20261203092737-zFaYn`, returned the same seventeen rows. Its audit implementation,
+shared binding guards and SDK are unchanged by the conversion fix.
+
+The full library check and both fresh-source probes pass. Automated independent
+review was interrupted by a cybersecurity safeguard before producing a verdict.
+This PR remains draft pending independent human review; the interrupted review
+must not be treated as approval.
 
 The standard-library [Config documentation](https://pkg.go.dev/crypto/tls#Config)
 describes custom verification callbacks and their interaction with
