@@ -44,7 +44,7 @@ func (a *goModuleVersions) atLeast(file string, minimumMinor int) (string, strin
 	file = strings.ReplaceAll(file, "\\", "/")
 	best := ""
 	for dir := range a.modules {
-		if (dir == "." || strings.HasPrefix(file, dir+"/")) && (best == "" || len(dir) > len(best)) {
+		if (dir == "." || strings.HasPrefix(file, dir+"/")) && (best == "" || (dir != "." && (best == "." || len(dir) > len(best)))) {
 			best = dir
 		}
 	}

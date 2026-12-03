@@ -149,3 +149,36 @@ func TestSlicesSortAttributionAndImmutability(t *testing.T) {
 		})
 	}
 }
+
+func TestSlicesSortSingleLetterNestedModule(t *testing.T) {
+	for _, c := range []struct {
+		root, nested string
+		changed      bool
+	}{
+		{"1.25", "1.20", false}, {"1.20", "1.21", true}, {"1.25", "", false},
+	} {
+		t.Run(c.root+"/"+c.nested, func(t *testing.T) {
+			source := readDirSource(t, `package p;import "sort";func f(s []int){sort.Ints(s)}`)
+			cu, err := parser.NewGoParser().Parse("a/main.go", source)
+			require.NoError(t, err)
+			for i := 0; i < 100; i++ {
+				r := &simplification.PreferSlicesSort{}
+				ctx := recipe.NewExecutionContext()
+				acc := r.InitialValue(ctx)
+				scanner := r.Scanner(acc)
+				nested := "module example.com/nested\n"
+				if c.nested != "" {
+					nested += "go " + c.nested + "\n"
+				}
+				for path, content := range map[string]string{"go.mod": "module example.com/root\ngo " + c.root + "\n", "a/go.mod": nested} {
+					gm, err := parser.ParseGoModFile(path, content)
+					require.NoError(t, err)
+					scanner.Visit(gm, ctx)
+				}
+				v := r.EditorWithData(acc)
+				out := visitor.DrainAfterVisits(v, v.Visit(cu, ctx), ctx)
+				require.Equal(t, c.changed, printer.Print(out) != source, "a/ must outrank root . on every map iteration")
+			}
+		})
+	}
+}
