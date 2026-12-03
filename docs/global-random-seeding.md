@@ -93,3 +93,14 @@ The new Go recipes are verified natively and through the installed CLI. A native
 Go module is not a JVM recipe bundle, and a local install does not change the
 tenant's deployed catalog. No
 consumer changes have been delivered, and no releases or tags were created.
+
+### Comment preservation across SDK versions
+
+Deletion retains comments in source order, including spaces held by a
+`TrailingComma` marker. The collector reads those spaces after the invocation's
+children and bypasses the base marker traversal, whose behavior differs between
+SDK versions. The replacement retains non-syntax markers and discards the comma
+marker after its comments move. The independent comment fixtures assert native
+Go compilation, comment ordering, idempotence, and input-tree immutability.
+Run them against both the pinned module and the CLI's SDK when validating an
+integration; a native-only passing result does not cover SDK visitor differences.

@@ -102,3 +102,9 @@ func (v *seedComments) VisitMethodInvocation(mi *java.MethodInvocation, p any) j
 	}
 	return mi
 }
+
+func (v *seedComments) VisitMarker(marker java.Marker, p any) java.Marker {
+	// SDK versions differ in whether the base marker visitor traverses comma
+	// spaces. They belong after the arguments, so collect them only above.
+	return marker
+}
