@@ -11,7 +11,9 @@ The recipe selects the nearest function's single compiler-attributed
 address-taken or unattributed parameters and does not capture an outer context
 across callback boundaries. A callback with its own context parameter is eligible.
 The nearest loaded module must target Go 1.13 or later. Vendored, testdata and
-standard generated files require owner changes. Unqualified constructors need
+standard generated files require owner changes. Header comments are inspected
+through the LST, including CRLF, indentation and BOMs, with Go's `ast.IsGenerated`
+as the test oracle. Unqualified constructors need
 import-binding review; existing qualified import aliases are retained.
 
 This deliberately changes behavior: caller cancellation, deadlines and context
@@ -30,7 +32,7 @@ Verification includes regression tests for caller propagation, placeholder
 avoidance, aliases, callbacks, shadowing, parenthesized writes and addresses,
 module boundaries, comments and missing attribution. Transformed method types
 match a fresh compiler parse, input trees stay immutable and a second run is
-stable. The full native suite passes 1,628 tests with 29 existing gated skips.
+stable. The full native suite passes 1,653 tests with 29 existing gated skips.
 
 The GitHub native corpus contains 16,623 Go files in 41 repositories and 73 module
 files (plus one empty repository inventory). The typed inventory found 223 request

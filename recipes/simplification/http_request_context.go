@@ -174,13 +174,8 @@ func (p *httpContextPlan) inspect(site httpContextSite, inv *httpContextInventor
 	if strings.Contains(path, "/vendor/") || strings.Contains(path, "/testdata/") {
 		return "vendored or testdata source requires owner review"
 	}
-	for _, line := range strings.Split(printer.Print(cu), "\n") {
-		if strings.HasPrefix(line, "// Code generated ") && strings.HasSuffix(line, " DO NOT EDIT.") {
-			return "generated source requires generator changes"
-		}
-		if strings.HasPrefix(line, "package ") {
-			break
-		}
+	if httpContextGenerated(cu) {
+		return "generated source requires generator changes"
 	}
 	if _, reason := acc.atLeast(cu.SourcePath, 13); reason != "" {
 		return reason
@@ -196,6 +191,25 @@ func (p *httpContextPlan) inspect(site httpContextSite, inv *httpContextInventor
 	p.replacement = next
 	return ""
 }
+
+// Match Go's generated-file convention in comments before the package clause.
+// The LST preserves CR characters that go/ast removes from comment text.
+func httpContextGenerated(cu *golang.CompilationUnit) bool {
+	for _, comment := range cu.Prefix.Comments() {
+		text := "//" + comment.Text
+		if comment.Multiline {
+			text = "/*" + comment.Text + "*/"
+		}
+		text = strings.ReplaceAll(text, "\r", "")
+		for _, line := range strings.Split(text, "\n") {
+			if strings.HasPrefix(line, "// Code generated ") && strings.HasSuffix(line, " DO NOT EDIT.") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func httpContextValueRef(r httpContextRef) bool {
 	if r.cursor.Parent() == nil {
 		return false
