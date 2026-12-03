@@ -33,7 +33,10 @@ Comments on removed trailing commas, or closing comments that would cross a
 retained trailing-comma comment, are held. A commented `fmt` import also holds
 the conversion because unused-import cleanup can discard its comments.
 Existing constructor types and reference attribution are retained; unused imports
-are removed with the SDK import service. Successful edits add no warning marker.
+are removed with the SDK import service. When fmt has no proved remaining use,
+a dot import or the first ungrouped import before another declaration holds the
+conversion because the SDK cannot safely remove that import layout. Successful
+edits add no warning marker.
 
 `org.openrewrite.golang.table.ErrorWrapHeldConversions` records `sourcePath`,
 `expression` and `reason` for wrappers remaining after edits. Resolved calls with

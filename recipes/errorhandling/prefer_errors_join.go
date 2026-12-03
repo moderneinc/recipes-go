@@ -144,6 +144,13 @@ func (v *simplifyRedundantErrorWrapVisitor) VisitCompilationUnit(cu *golang.Comp
 		v.sourceReason = "comments on the fmt import require manual import cleanup"
 	}
 	out := v.GoVisitor.VisitCompilationUnit(cu, p)
+	if out != cu {
+		if reason := errorWrapImportCleanupReason(cu, out.(*golang.CompilationUnit)); reason != "" {
+			out, v.sourceReason = cu, reason
+		} else {
+			v.DoAfterVisit(recipe.Service[*recipegolang.ImportService](nil).RemoveUnusedImportsVisitor())
+		}
+	}
 	// Report only candidates remaining after edits. Nested wrappers consumed by a
 	// successful collapse must not leave false held rows.
 	var reported *sync.Map
@@ -169,7 +176,6 @@ func (v *simplifyRedundantErrorWrapVisitor) VisitMethodInvocation(mi *java.Metho
 	if !ok {
 		return mi
 	}
-	v.DoAfterVisit(recipe.Service[*recipegolang.ImportService](nil).RemoveUnusedImportsVisitor())
 	return replacement
 }
 func errorWrapResolved(mi *java.MethodInvocation, m *matcher.MethodMatcher) bool {
@@ -238,6 +244,59 @@ func errorWrapReplacement(mi *java.MethodInvocation) (java.Expression, string, b
 		replacement = &copy
 	}
 	return lstutil.SetExprPrefix(replacement, java.MakeSpace(comments, mi.Prefix.Whitespace())), "", true
+}
+
+// Retain fmt when the SDK cannot safely remove its import declaration.
+func errorWrapImportCleanupReason(before, after *golang.CompilationUnit) string {
+	if before.Imports == nil {
+		return ""
+	}
+	uses := &errorWrapFmtUses{}
+	visitor.Init(uses).Visit(after, nil)
+	if uses.found {
+		return ""
+	}
+	grouped := false
+	for _, marker := range before.Imports.Markers.Entries() {
+		switch marker.(type) {
+		case golang.GroupedImport, *golang.GroupedImport:
+			grouped = true
+		}
+	}
+	for i, imp := range before.Imports.Elements {
+		if imp.Element.Path() != "fmt" {
+			continue
+		}
+		if imp.Element.Alias != nil && imp.Element.Alias.Element.Name == "." {
+			return "dot-imported fmt has no proved remaining use; manual import cleanup is required"
+		}
+		if i == 0 && !grouped && len(before.Imports.Elements) > 1 {
+			return "removing the first separate fmt import requires manual import-boundary cleanup"
+		}
+	}
+	return ""
+}
+
+type errorWrapFmtUses struct {
+	visitor.GoVisitor
+	found bool
+}
+
+func (v *errorWrapFmtUses) VisitImport(imp *java.Import, p any) java.J { return imp }
+func (v *errorWrapFmtUses) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
+	if mi.MethodType != nil && mi.MethodType.DeclaringType != nil && mi.MethodType.DeclaringType.GetFullyQualifiedName() == "fmt" {
+		v.found = true
+	}
+	return v.GoVisitor.VisitMethodInvocation(mi, p)
+}
+func (v *errorWrapFmtUses) VisitIdentifier(id *java.Identifier, p any) java.J {
+	if mt, ok := id.Type.(*java.JavaTypeMethod); ok && mt.DeclaringType != nil && mt.DeclaringType.GetFullyQualifiedName() == "fmt" {
+		v.found = true
+	}
+	if fq, ok := id.Type.(java.FullyQualified); ok && (fq.GetFullyQualifiedName() == "fmt" || strings.HasPrefix(fq.GetFullyQualifiedName(), "fmt.")) {
+		v.found = true
+	}
+	return id
 }
 
 func errorWrapCommentedFmtImport(cu *golang.CompilationUnit) bool {

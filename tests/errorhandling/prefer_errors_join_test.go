@@ -200,3 +200,19 @@ func TestSimplifyRedundantErrorWrapCommentedImports(t *testing.T) {
 		})
 	}
 }
+
+func TestSimplifyRedundantErrorWrapImportLayouts(t *testing.T) {
+	for _, tc := range []struct{ name, imports, call string }{
+		{"first separate import", "import \"fmt\"\nimport \"errors\"", "fmt.Errorf"},
+		{"first aliased import", "import f \"fmt\"\nimport \"errors\"", "f.Errorf"},
+		{"second grouped import", "import \"fmt\"\nimport (\"errors\")", "fmt.Errorf"},
+		{"boundary comment", "import \"fmt\" // after\nimport \"errors\"", "fmt.Errorf"},
+		{"dot import", "import (. \"fmt\"; \"errors\")", "Errorf"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			errorWrapSpec().RewriteRun(t,
+				test.GoMod("module example.com/app\ngo 1.13\n"),
+				test.Golang("package main\n"+tc.imports+"\nfunc f() error { return "+tc.call+"(\"%w\", errors.New(\"x\")) }\n"))
+		})
+	}
+}
