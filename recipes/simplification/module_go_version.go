@@ -38,7 +38,7 @@ func (v *goModuleScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
 var go116Version = regexp.MustCompile(`^([0-9]+)\.([0-9]+)(?:\.[0-9]+)?$`)
 
 func (a *goModuleVersions) version(file string) (string, string) {
-	file = strings.ReplaceAll(file, "\\", "/")
+	file = path.Clean(strings.ReplaceAll(file, "\\", "/"))
 	best := ""
 	for dir := range a.modules {
 		if (dir == "." || strings.HasPrefix(file, dir+"/")) && (best == "" || len(dir) > len(best)) {

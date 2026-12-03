@@ -2,7 +2,7 @@
 
 Seven existing recipes replace ioutil APIs introduced in the standard library's `io` and `os` packages in [Go 1.16](https://go.dev/doc/go1.16#ioutil): `PreferIoReadAll`, `PreferIoNopCloser`, `PreferIoDiscard`, `PreferOsReadFile`, `PreferOsWriteFile`, `PreferOsCreateTemp` and `PreferOsMkdirTemp`.
 
-They now scan supplied go.mod files and require the nearest module to declare Go 1.16 or later, within major version 1. Older modules, unavailable or unrecognized go directives, and vendor paths remain unchanged. A parent module cannot override a nested module with an older or missing go directive. The host compiler and toolchain directive do not authorize increasing the consumer's minimum version. The recipes do not edit go.mod.
+They now scan supplied go.mod files and require the nearest module to declare Go 1.16 or later, within major version 1. Older modules, unavailable or unrecognized go directives, and vendor paths remain unchanged. A parent module cannot override a nested module with an older or missing go directive. Module and source paths are normalized before selecting the nearest module, including paths beginning with `./`. The host compiler and toolchain directive do not authorize increasing the consumer's minimum version. The recipes do not edit go.mod.
 
 The version policy is shared with `PreferOsReadDir` and `AuditReadDirMigration`; their result-use checks are unchanged. The existing typed templates still perform the replacements. Each editor constructs its own template visitor, preventing parallel executions from sharing cursors and queued import changes. The wrapper drains its delegate's follow-up visitors so imports and formatting complete in native and RPC execution.
 
@@ -28,3 +28,10 @@ This change guards declared language support and visitor ownership; it does not 
 Installing `github.com/moderneinc/recipes-go@76da23bb635af3eee149fc310cecf4dbc9551c5a` resolves to `v0.43.1-0.20261202190842-76da23bb635a`. A verification-only YAML composite lists the seven recipes and runs against all 83 repositories in the source working set. Run `20261202191008-BJ5ym` succeeds and changes exactly the same 31 files in seven repositories as the native run. Reversing every LST patch against its native preview restores the original file bytes exactly. The patches remain unapplied, and all 83 consumer checkouts are clean.
 
 The [source changeset](https://dev.moderne.io/results/ALL%2FMajor%20Tech%20Companies%2FGitHub/20261202072527-NshQN) holds remotely verified tables: `io.moderne.GoIoutilCompatibilityVerification` has 39 repository rows totaling 11,674 files, 71 modules and 31 preview files; `io.moderne.GoIoutilConsumerVerification` has 14 before/after rows across seven repositories. These are verification records, not delivered changes.
+
+
+## Expanded corpus and independent regressions
+
+The rebased native scan covers 16,623 Go files and 73 module files across 41 repositories with source. It reproduces the earlier 31 previews byte for byte and adds two gh-aw linter fixtures. The affected gh-aw packages build before and after. Their baseline tests pass, but the deprecation-linter test fails afterward because the fixture intentionally expects diagnostics for deprecated calls; that fixture must be excluded from delivery. The other analyzer still passes. These targeted checks do not establish a whole-repository test pass.
+
+Independent tests cover normal and `./`-prefixed nested modules, Windows separators, directory boundaries and supported nested versions. Native Go 1.15 controls verify that an old nested module remains compilable and that the seven modern replacement APIs require Go 1.16 or later. No consumer changes have been applied.
