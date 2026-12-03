@@ -247,3 +247,33 @@ func TestAtomicMigrationAllFreeFunctions(t *testing.T) {
 		}
 	}
 }
+
+func TestAtomicMigrationNearestModuleOverridesRoot(t *testing.T) {
+	for _, dir := range []string{"a", "nested", "a/b"} {
+		for _, tc := range []struct{ name, root, nested, status string }{
+			{"old", "1.25", "1.18", "below"},
+			{"new", "1.18", "1.25", "supports"},
+			{"missing", "1.25", "", "unavailable"},
+		} {
+			t.Run(dir+"/"+tc.name, func(t *testing.T) {
+				cu, err := parser.NewGoParser().Parse(dir+"/main.go", `package p;import "sync/atomic";func f(p *int32){atomic.LoadInt32(p)}`)
+				require.NoError(t, err)
+				nested := "module example.org/nested\n"
+				if tc.nested != "" {
+					nested += "go " + tc.nested + "\n"
+				}
+				// Repeat the public scan/edit path to exercise randomized map iteration.
+				// A one-letter directory must outrank the root '.', although both have length 1.
+				for iteration := 0; iteration < 100; iteration++ {
+					_, rows := atomicRun(t, cu, map[string]string{
+						"go.mod":        "module example.org/root\ngo " + tc.root + "\n",
+						dir + "/go.mod": nested + "toolchain go1.25.0\n",
+					})
+					require.Len(t, rows, 1)
+					require.Equal(t, tc.nested, rows[0].ModuleGoVersion, "iteration %d", iteration)
+					require.Contains(t, rows[0].VersionStatus, tc.status, "iteration %d", iteration)
+				}
+			})
+		}
+	}
+}

@@ -130,7 +130,15 @@ func (a *atomicModules) version(file, required string) (string, string) {
 	}
 	best := ""
 	for dir := range a.versions {
-		if (dir == "." || strings.HasPrefix(file, dir+"/")) && (best == "" || len(dir) > len(best)) {
+		// The root is a fallback, not a path segment: "." must never tie
+		// a one-letter nested module when map iteration visits it first.
+		if dir == "." {
+			if best == "" {
+				best = dir
+			}
+			continue
+		}
+		if strings.HasPrefix(file, dir+"/") && (best == "" || best == "." || len(dir) > len(best)) {
 			best = dir
 		}
 	}
