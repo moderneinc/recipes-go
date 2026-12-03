@@ -5,6 +5,8 @@
 package simplification_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/moderneinc/recipes-go/recipes/simplification"
@@ -14,19 +16,20 @@ import (
 func TestPreferMinBuiltin(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
 			import "math"
 
-			func f(a, b float64) float64 {
-				return math.Min(a, b)
+			func f(a float64) float64 {
+				return math.Min(a, 2)
 			}
 		`, `
 			package main
 
-			func f(a, b float64) float64 {
-				return min(a, b)
+			func f(a float64) float64 {
+				return min(a, 2)
 			}
 		`),
 	)
@@ -35,19 +38,20 @@ func TestPreferMinBuiltin(t *testing.T) {
 func TestPreferMaxBuiltin(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
 			import "math"
 
-			func f(a, b float64) float64 {
-				return math.Max(a, b)
+			func f(a float64) float64 {
+				return math.Max(a, 2)
 			}
 		`, `
 			package main
 
-			func f(a, b float64) float64 {
-				return max(a, b)
+			func f(a float64) float64 {
+				return max(a, 2)
 			}
 		`),
 	)
@@ -56,6 +60,7 @@ func TestPreferMaxBuiltin(t *testing.T) {
 func TestPreferMinMaxBuiltinNoChange(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -66,4 +71,73 @@ func TestPreferMinMaxBuiltinNoChange(t *testing.T) {
 			}
 		`),
 	)
+}
+
+func TestMinMaxPreservesSemanticDifferences(t *testing.T) {
+	for name, source := range map[string]string{
+		"unknown floating values":        `func f(a, b float64) float64 { return math.Min(a, b) }`,
+		"NaN and infinity":               `func f() float64 { return math.Max(math.NaN(), math.Inf(1)) }`,
+		"integer constant type":          `func f() any { return math.Min(1, 2) }`,
+		"fractional constant conversion": `func f() int { return int(math.Min(1.5, 2)) }`,
+		"typed constants":                `const a float64 = 1; func f() any { return math.Min(a, 2) }`,
+		"local shadow":                   `func f(a float64) float64 { min := func(a, b float64) float64 { return 99 }; _ = min; return math.Min(a, 2) }`,
+		"sibling scope shadow":           `func f(a float64) float64 { return math.Min(a, 2) }; func g(min int) {}`,
+		"callee comment":                 `func f(a float64) float64 { return math./* keep */Min(a, 2) }`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{}).RewriteRun(t,
+				test.GoMod("module example.com/app\n\ngo 1.21\n"),
+				test.Golang("package p\nimport \"math\"\n"+source))
+		})
+	}
+}
+func TestMinMaxPreservesUnavailableBuiltin(t *testing.T) {
+	for _, version := range []string{"", "1.20", "1.21"} {
+		t.Run(version, func(t *testing.T) {
+			spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{})
+			source := test.Golang("package p\nimport \"math\"\nfunc f(a float64) float64 { return math.Min(a, 2) }")
+			if version == "" {
+				spec.RewriteRun(t, source)
+			} else if version == "1.21" {
+				spec.RewriteRun(t, test.GoMod("module example.com/app\n\ngo 1.21\n"),
+					test.GoMod("module example.com/nested\n\ngo 1.20\n").WithPath("nested/go.mod"), source.WithPath("nested/a.go"))
+			} else {
+				spec.RewriteRun(t, test.GoMod(fmt.Sprintf("module example.com/app\n\ngo %s\n", version)), source)
+			}
+		})
+	}
+}
+
+func TestMinMaxKeepsDiscardedResults(t *testing.T) {
+	for _, statement := range []string{"math.Min(x, 2)", "go math.Min(x, 2)", "defer math.Min(x, 2)", "if math.Min(x, 2); true {}", "for ; false; math.Min(x, 2) {}"} {
+		t.Run(statement, func(t *testing.T) {
+			test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{}).RewriteRun(t,
+				test.GoMod("module example.com/app\n\ngo 1.21\n"),
+				test.Golang("package p\nimport \"math\"\nfunc f(x float64) { "+statement+" }"))
+		})
+	}
+}
+
+func TestMinMaxIntegerConversionsAndBounds(t *testing.T) {
+	for _, expression := range []string{"math.Min(float64(a), float64(b))", "math.Max(float64(a), 0)", "math.Min(float64(a), float64(limit))", "math.Min(math.Max(float64(a), 0), 10)"} {
+		expected := strings.ReplaceAll(strings.ReplaceAll(expression, "math.Min", "min"), "math.Max", "max")
+		test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{}).RewriteRun(t,
+			test.GoMod("module example.com/app\n\ngo 1.21\n"),
+			test.Golang("package p\n\nimport \"math\"\n\nconst limit = 15\nfunc f(a, b int) float64 { return "+expression+" }\n",
+				"package p\n\nconst limit = 15\nfunc f(a, b int) float64 { return "+expected+" }\n"))
+	}
+}
+
+func TestMinMaxPreservesExcludedFiles(t *testing.T) {
+	for _, path := range []string{"vendor/p/f.go", "testdata/f.go", "generated.go", "version.go"} {
+		source := "package p\nimport \"math\"\nfunc f(a float64) float64 { return math.Min(a, 2) }"
+		if path == "generated.go" {
+			source = "// Code generated by generator. DO NOT EDIT.\n" + source
+		}
+		if path == "version.go" {
+			source = "//go:build go1.20\n\n" + source
+		}
+		test.NewRecipeSpec().WithRecipe(&simplification.PreferMinMaxBuiltin{}).RewriteRun(t,
+			test.GoMod("module example.com/app\n\ngo 1.21\n"), test.Golang(source).WithPath(path))
+	}
 }
