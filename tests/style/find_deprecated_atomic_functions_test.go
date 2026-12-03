@@ -30,7 +30,7 @@ func TestFindDeprecatedAtomicFunctionsAddInt32(t *testing.T) {
 
 			func f() {
 				var x int32
-				/*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.AddInt32(&x, 1)
+				/*~~(sync/atomic migration candidate; review declarations and all uses before adopting typed atomics)~~>*/atomic.AddInt32(&x, 1)
 			}
 		`),
 	)
@@ -55,7 +55,7 @@ func TestFindDeprecatedAtomicFunctionsLoadInt64(t *testing.T) {
 
 			func f() {
 				var x int64
-				_ = /*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.LoadInt64(&x)
+				_ = /*~~(sync/atomic migration candidate; review declarations and all uses before adopting typed atomics)~~>*/atomic.LoadInt64(&x)
 			}
 		`),
 	)
@@ -111,7 +111,7 @@ func TestFindDeprecatedAtomicFunctionsStoreInt32(t *testing.T) {
 
 			func f() {
 				var x int32
-				/*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.StoreInt32(&x, 42)
+				/*~~(sync/atomic migration candidate; review declarations and all uses before adopting typed atomics)~~>*/atomic.StoreInt32(&x, 42)
 			}
 		`),
 	)
@@ -136,8 +136,27 @@ func TestFindDeprecatedAtomicFunctionsCompareAndSwapInt64(t *testing.T) {
 
 			func f() {
 				var x int64
-				/*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.CompareAndSwapInt64(&x, 0, 1)
+				/*~~(sync/atomic migration candidate; review declarations and all uses before adopting typed atomics)~~>*/atomic.CompareAndSwapInt64(&x, 0, 1)
 			}
 		`),
 	)
+}
+
+func TestFindDeprecatedAtomicFunctionsAliasRegression(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&style.FindDeprecatedAtomicFunctions{})
+	spec.RewriteRun(t, test.Golang(`package p
+import a "sync/atomic"
+func f(){var x int32; a.AddInt32(&x,1)}
+`, `package p
+import a "sync/atomic"
+func f(){var x int32; /*~~(sync/atomic migration candidate; review declarations and all uses before adopting typed atomics)~~>*/a.AddInt32(&x,1)}
+`))
+}
+func TestFindDeprecatedAtomicFunctionsShadowRegression(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&style.FindDeprecatedAtomicFunctions{})
+	spec.RewriteRun(t, test.Golang(`package p
+type other struct{}
+func(other) AddInt32(*int32,int32)int32{return 0}
+func f(){atomic:=other{};var x int32;atomic.AddInt32(&x,1)}
+`))
 }
