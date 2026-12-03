@@ -252,9 +252,13 @@ func errorWrapImportCleanupReason(before, after *golang.CompilationUnit) string 
 		return ""
 	}
 	fmtImports, multipleDeclarations := 0, false
+	qualifier := "fmt"
 	for _, imp := range before.Imports.Elements {
 		if imp.Element.Path() == "fmt" {
 			fmtImports++
+			if imp.Element.Alias != nil {
+				qualifier = imp.Element.Alias.Element.Name
+			}
 		}
 		for _, marker := range imp.Element.Markers.Entries() {
 			switch marker.(type) {
@@ -266,8 +270,14 @@ func errorWrapImportCleanupReason(before, after *golang.CompilationUnit) string 
 	if fmtImports > 1 {
 		return "multiple fmt import bindings require manual binding-specific cleanup"
 	}
-	uses := &errorWrapFmtUses{}
+	uses := &errorWrapFmtUses{qualifier: qualifier}
 	visitor.Init(uses).Visit(after, nil)
+	if uses.shadowed {
+		return "shadowed fmt import qualifier requires manual binding-specific cleanup"
+	}
+	if uses.indirectType {
+		return "fmt type attribution does not prove a use of its import binding; manual cleanup is required"
+	}
 	if uses.found {
 		return ""
 	}
@@ -287,22 +297,46 @@ func errorWrapImportCleanupReason(before, after *golang.CompilationUnit) string 
 
 type errorWrapFmtUses struct {
 	visitor.GoVisitor
-	found bool
+	found, indirectType, shadowed bool
+	qualifier                     string
 }
 
 func (v *errorWrapFmtUses) VisitImport(imp *java.Import, p any) java.J { return imp }
 func (v *errorWrapFmtUses) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
-	if mi.MethodType != nil && mi.MethodType.DeclaringType != nil && mi.MethodType.DeclaringType.GetFullyQualifiedName() == "fmt" {
-		v.found = true
+	if mi.MethodType != nil && mi.MethodType.DeclaringType != nil {
+		owner := mi.MethodType.DeclaringType.GetFullyQualifiedName()
+		if owner == "fmt" {
+			v.found = true
+			if mi.Name.FieldType != nil {
+				v.indirectType = true
+			}
+		}
+		if strings.HasPrefix(owner, "fmt.") {
+			v.indirectType = true
+		}
 	}
 	return v.GoVisitor.VisitMethodInvocation(mi, p)
 }
 func (v *errorWrapFmtUses) VisitIdentifier(id *java.Identifier, p any) java.J {
-	if mt, ok := id.Type.(*java.JavaTypeMethod); ok && mt.DeclaringType != nil && mt.DeclaringType.GetFullyQualifiedName() == "fmt" {
-		v.found = true
+	if id.Name == v.qualifier {
+		if fq, ok := id.Type.(java.FullyQualified); !ok || fq.GetFullyQualifiedName() != "fmt" {
+			v.shadowed = true
+		}
 	}
-	if fq, ok := id.Type.(java.FullyQualified); ok && (fq.GetFullyQualifiedName() == "fmt" || strings.HasPrefix(fq.GetFullyQualifiedName(), "fmt.")) {
-		v.found = true
+	if mt, ok := id.Type.(*java.JavaTypeMethod); ok && mt.DeclaringType != nil && mt.DeclaringType.GetFullyQualifiedName() == "fmt" {
+		if id.FieldType != nil || id.Name != mt.Name {
+			v.indirectType = true
+		} else {
+			v.found = true
+		}
+	}
+	if fq, ok := id.Type.(java.FullyQualified); ok {
+		if fq.GetFullyQualifiedName() == "fmt" {
+			v.found = true
+		}
+		if strings.HasPrefix(fq.GetFullyQualifiedName(), "fmt.") {
+			v.indirectType = true
+		}
 	}
 	return id
 }

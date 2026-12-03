@@ -36,7 +36,11 @@ Existing constructor types and reference attribution are retained; unused import
 are removed with the SDK import service. When fmt has no proved remaining use,
 a dot import or multiple import declarations hold the conversion because the SDK
 cannot safely remove that layout. Multiple fmt import bindings also hold the
-conversion because package-level reference evidence cannot distinguish them. Successful
+conversion because package-level reference evidence cannot distinguish them.
+Identifiers attributed to a fmt type or an indirectly bound fmt function also
+hold cleanup: an inferred type does not establish a lexical import use. A shadowed
+import qualifier is also held because fallback name matching cannot distinguish
+the local binding. Successful
 edits add no warning marker.
 
 `org.openrewrite.golang.table.ErrorWrapHeldConversions` records `sourcePath`,

@@ -258,3 +258,30 @@ func wrapTypeName(t java.JavaType) string {
 	}
 	return reflect.TypeOf(t).String()
 }
+
+func TestSimplifyRedundantErrorWrapInferredFmtType(t *testing.T) {
+	for _, use := range []string{"value := makeStringer(); _ = value", "_ = makeStringer().String()"} {
+		t.Run(use, func(t *testing.T) {
+			source := "package main\nimport (\"fmt\"; \"errors\")\nfunc work() error { " + use + "; return fmt.Errorf(\"%w\", errors.New(\"x\")) }\n"
+			sibling := `package main
+import "fmt"
+type text string
+func (t text) String() string { return string(t) }
+func makeStringer() fmt.Stringer { return text("x") }
+`
+			cus, err := parser.NewGoParser().ParsePackage([]parser.FileInput{{Path: "main.go", Content: source}, {Path: "helper.go", Content: sibling}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := recipe.NewExecutionContext()
+			out := wrapPass(t, ctx, cus[0], cus[0], wrapModule(t, "go.mod", "module example.com/app\ngo 1.13\n"))
+			if printer.Print(out) != source {
+				t.Fatalf("inferred type is not an import use: %s", printer.Print(out))
+			}
+			rows := wrapRows(t, ctx)
+			if len(rows) != 1 || !strings.Contains(rows[0]["Reason"], "type") {
+				t.Fatalf("missing held type evidence: %v", rows)
+			}
+		})
+	}
+}

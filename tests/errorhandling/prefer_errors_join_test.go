@@ -229,3 +229,13 @@ func TestSimplifyRedundantErrorWrapAmbiguousImports(t *testing.T) {
 		})
 	}
 }
+
+func TestSimplifyRedundantErrorWrapLocalImportShadow(t *testing.T) {
+	errorWrapSpec().RewriteRun(t, test.GoMod("module example.com/app\ngo 1.13\n"), test.Golang(`package main
+import ("fmt"; "errors")
+func work() error {
+ { fmt := struct{ Println func() }{func(){}}; fmt.Println() }
+ return fmt.Errorf("%w", errors.New("x"))
+}
+`))
+}
