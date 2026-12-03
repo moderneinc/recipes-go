@@ -126,13 +126,31 @@ func (v *auditTlsVerificationVisitor) VisitComposite(c *golang.Composite, p any)
 
 func (v *auditTlsVerificationVisitor) VisitAssignment(a *java.Assignment, p any) java.J {
 	a = v.GoVisitor.VisitAssignment(a, p).(*java.Assignment)
-	field, ok := a.Variable.(*java.FieldAccess)
-	if !ok || field.Name.Element == nil || field.Name.Element.Name != "InsecureSkipVerify" ||
-		!isTlsConfigurationType(matcher.TypeOfExpression(field.Target)) {
-		return a
+	if isTlsVerificationField(a.Variable) {
+		v.record(p, "assignment", printer.Print(a), a.Value.Element, "attributed", "unknown outside literal")
 	}
-	v.record(p, "assignment", printer.Print(a), a.Value.Element, "attributed", "unknown outside literal")
 	return a
+}
+
+func (v *auditTlsVerificationVisitor) VisitMultiAssignment(a *golang.MultiAssignment, p any) java.J {
+	a = v.GoVisitor.VisitMultiAssignment(a, p).(*golang.MultiAssignment)
+	for i, variable := range a.Variables {
+		if !isTlsVerificationField(variable.Element) {
+			continue
+		}
+		var value java.Expression
+		if len(a.Variables) == len(a.Values) {
+			value = a.Values[i].Element
+		}
+		v.record(p, "assignment", printer.Print(a), value, "attributed", "unknown outside literal")
+	}
+	return a
+}
+
+func isTlsVerificationField(expression java.Expression) bool {
+	field, ok := expression.(*java.FieldAccess)
+	return ok && field.Name.Element != nil && field.Name.Element.Name == "InsecureSkipVerify" &&
+		isTlsConfigurationType(matcher.TypeOfExpression(field.Target))
 }
 
 func isTlsConfigurationType(t java.JavaType) bool {
