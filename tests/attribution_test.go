@@ -167,7 +167,18 @@ func runToCompletion(r recipe.Recipe, tree java.Tree) (out java.Tree, err error)
 func editorsOf(r recipe.Recipe, ctx *recipe.ExecutionContext) []recipe.TreeVisitor {
 	if scanning, ok := r.(recipe.ScanningRecipe); ok {
 		acc := scanning.InitialValue(ctx)
-		return nonNil(scanning.Scanner(acc), scanning.EditorWithData(acc))
+		scanner := scanning.Scanner(acc)
+		// These sweeps check transformed trees, not module eligibility. Supply
+		// a supported module so version-gated recipes actually run. Dedicated
+		// recipe tests cover old, nested and unavailable module versions.
+		mod, err := parser.ParseGoModFile("go.mod", "module example.com/attribution\n\ngo 1.25\n")
+		if err != nil {
+			panic(err)
+		}
+		if scanner != nil {
+			scanner.Visit(mod, ctx)
+		}
+		return nonNil(scanner, scanning.EditorWithData(acc))
 	}
 	return nonNil(r.Editor())
 }

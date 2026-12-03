@@ -14,7 +14,7 @@ import (
 func TestPreferIoNopCloser(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferIoNopCloser{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.16\n"), test.Golang(`
 			package main
 
 			import (
@@ -37,6 +37,6 @@ func TestPreferIoNopCloser(t *testing.T) {
 			func f() io.ReadCloser {
 				return io.NopCloser(strings.NewReader("hello"))
 			}
-		`),
+		`)),
 	)
 }

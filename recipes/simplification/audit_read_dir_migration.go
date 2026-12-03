@@ -47,7 +47,9 @@ func (r *AuditReadDirMigration) Tags() []string { return []string{"analysis", "d
 func (r *AuditReadDirMigration) DataTables() []recipe.DataTableDescriptor {
 	return []recipe.DataTableDescriptor{ReadDirMigrationTable.Descriptor()}
 }
-func (r *AuditReadDirMigration) InitialValue(*recipe.ExecutionContext) any { return newReadDirAcc() }
+func (r *AuditReadDirMigration) InitialValue(*recipe.ExecutionContext) any {
+	return newReadDirAcc()
+}
 func (r *AuditReadDirMigration) Scanner(acc any) recipe.TreeVisitor {
 	return visitor.Init(&readDirScanner{acc: acc.(*readDirAcc)})
 }

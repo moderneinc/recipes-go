@@ -21,7 +21,7 @@ var (
 // `os.MkdirTemp(dir, pattern)` (Go 1.16+).
 // Staticcheck: SA1019 (deprecated)
 type PreferOsMkdirTemp struct {
-	recipe.Base
+	ioutilGo116Recipe
 }
 
 func (r *PreferOsMkdirTemp) Name() string {
@@ -31,7 +31,7 @@ func (r *PreferOsMkdirTemp) DisplayName() string {
 	return "Prefer os.MkdirTemp"
 }
 func (r *PreferOsMkdirTemp) Description() string {
-	return "Replace deprecated `ioutil.TempDir(dir, pattern)` with `os.MkdirTemp(dir, pattern)` (Go 1.16+)."
+	return "Replace deprecated `ioutil.TempDir(dir, pattern)` with `os.MkdirTemp(dir, pattern)` in modules declaring Go 1.16 or later. Preserve sources in older/unknown modules and vendor directories."
 }
 func (r *PreferOsMkdirTemp) Tags() []string { return []string{"cleanup", "simplification"} }
 
@@ -41,14 +41,19 @@ func (r *PreferOsMkdirTemp) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-var preferOsMkdirTempImpl = template.NewRecipe(
-	template.RecipeName("org.openrewrite.golang.codequality.PreferOsMkdirTemp$Impl"),
-	template.WithDisplayName("ioutil.TempDir → os.MkdirTemp"),
-	template.WithBefore(fmt.Sprintf(`ioutil.TempDir(%s, %s)`, tdDir, tdPat), template.Imports("io/ioutil")),
-	template.WithAfter(fmt.Sprintf(`os.MkdirTemp(%s, %s)`, tdDir, tdPat), template.Imports("os"), template.SourceImports("os")),
-	template.WithCaptures(tdDir, tdPat),
-)
+func preferOsMkdirTempImpl() recipe.Recipe {
+	return template.NewRecipe(
+		template.RecipeName("org.openrewrite.golang.codequality.PreferOsMkdirTemp$Impl"),
+		template.WithDisplayName("ioutil.TempDir → os.MkdirTemp"),
+		template.WithBefore(fmt.Sprintf(`ioutil.TempDir(%s, %s)`, tdDir, tdPat), template.Imports("io/ioutil")),
+		template.WithAfter(fmt.Sprintf(`os.MkdirTemp(%s, %s)`, tdDir, tdPat), template.Imports("os"), template.SourceImports("os")),
+		template.WithCaptures(tdDir, tdPat),
+	)
+}
 
-func (r *PreferOsMkdirTemp) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{preferOsMkdirTempImpl}
+func (r *PreferOsMkdirTemp) Editor() recipe.TreeVisitor {
+	return r.EditorWithData(newGoModuleVersions())
+}
+func (r *PreferOsMkdirTemp) EditorWithData(acc any) recipe.TreeVisitor {
+	return &ioutilVersionGate{versions: acc.(*goModuleVersions), delegate: preferOsMkdirTempImpl().Editor()}
 }
