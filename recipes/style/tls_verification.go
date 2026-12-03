@@ -7,6 +7,7 @@ package style
 import (
 	"strings"
 
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 )
@@ -18,7 +19,17 @@ func isVendoredGoSource(sourcePath string) bool {
 
 func isPredeclared(expression java.Expression, name string) bool {
 	identifier, ok := expression.(*java.Identifier)
-	return ok && identifier.Name == name && java.FindMarker[golang.Builtin](identifier.Markers) != nil
+	if !ok || identifier.Name != name {
+		return false
+	}
+	if name == "nil" {
+		return identifier.FieldType == nil && matcher.GetFullyQualifiedName(identifier.Type) == "untyped nil"
+	}
+	binding := identifier.FieldType
+	const publicStaticFinal = 1 | 8 | 16
+	return binding != nil && binding.Name == name &&
+		matcher.GetFullyQualifiedName(binding.Owner) == "builtin" &&
+		binding.FlagsBitMap&publicStaticFinal == publicStaticFinal
 }
 
 func tlsFieldName(kv *golang.KeyValue) string {

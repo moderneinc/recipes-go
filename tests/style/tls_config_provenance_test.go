@@ -150,7 +150,7 @@ func verifyTransformation(t *testing.T, cu *golang.CompilationUnit, want string)
 		if oka {
 			ia, aok := ua.Operand.(*java.Identifier)
 			ib, bok := ub.Operand.(*java.Identifier)
-			if !aok || !bok || java.FindMarker[golang.Builtin](ia.Markers) == nil || java.FindMarker[golang.Builtin](ib.Markers) == nil {
+			if !aok || !bok || !hasUniverseConstantBinding(ia) || !hasUniverseConstantBinding(ib) {
 				t.Fatal("rewritten operand lost universe binding")
 			}
 		}
@@ -159,6 +159,11 @@ func verifyTransformation(t *testing.T, cu *golang.CompilationUnit, want string)
 		t.Fatal("second application changed pointer")
 	}
 	return out
+}
+
+func hasUniverseConstantBinding(id *java.Identifier) bool {
+	binding := id.FieldType
+	return binding != nil && binding.Name == id.Name && matcher.GetFullyQualifiedName(binding.Owner) == "builtin" && binding.FlagsBitMap&25 == 25
 }
 
 func TestTlsProvenanceBindingFormsAndHolds(t *testing.T) {
@@ -205,7 +210,7 @@ func TestTlsProvenanceBindingFormsAndHolds(t *testing.T) {
 							universe = true
 						}
 					}
-					if (java.FindMarker[golang.Builtin](id.Markers) != nil) != universe {
+					if hasUniverseConstantBinding(id) != universe {
 						t.Fatal("native universe binding mismatch")
 					}
 				}
@@ -253,14 +258,17 @@ func TestTlsProvenanceSourceClassification(t *testing.T) {
 
 type stripEvidence struct {
 	visitor.GoVisitor
-	builtin, config bool
+	builtin, config, oldMarker bool
 }
 
 func (v *stripEvidence) VisitIdentifier(id *java.Identifier, p any) java.J {
 	id = v.GoVisitor.VisitIdentifier(id, p).(*java.Identifier)
 	if v.builtin && id.Name == "true" {
 		n := *id
-		n.Markers = java.EmptyMarkers
+		n.FieldType = nil
+		if v.oldMarker {
+			n.Markers = java.AddMarker(n.Markers, golang.NewBuiltin())
+		}
 		return &n
 	}
 	return id
@@ -276,10 +284,10 @@ func (v *stripEvidence) VisitComposite(c *golang.Composite, p any) java.J {
 }
 func TestTlsProvenancePartialAttributionHolds(t *testing.T) {
 	src := "package fixture\nimport \"crypto/tls\"\nvar config = &tls.Config{InsecureSkipVerify:true}\n"
-	for _, mode := range []string{"missing_binding", "missing_config", "missing_both"} {
+	for _, mode := range []string{"missing_binding", "missing_config", "missing_both", "legacy_marker_only"} {
 		t.Run(mode, func(t *testing.T) {
 			cu := parse(t, "config.go", src)
-			v := visitor.Init(&stripEvidence{builtin: mode != "missing_config", config: mode != "missing_binding"})
+			v := visitor.Init(&stripEvidence{builtin: mode != "missing_config", config: mode == "missing_config" || mode == "missing_both", oldMarker: mode == "legacy_marker_only"})
 			cu = v.Visit(cu, nil).(*golang.CompilationUnit)
 			if edit(cu) != cu {
 				t.Fatal("partial evidence did not hold")
@@ -290,10 +298,10 @@ func TestTlsProvenancePartialAttributionHolds(t *testing.T) {
 			}
 			expected := "predeclared true"
 			if mode != "missing_config" {
-				expected = "user binding"
+				expected = "dynamic or unresolved"
 			}
 			attr := "attributed"
-			if mode != "missing_binding" {
+			if mode == "missing_config" || mode == "missing_both" {
 				attr = "unresolved Config type"
 			}
 			if rows[0].ValueBinding != expected || rows[0].TypeAttribution != attr {

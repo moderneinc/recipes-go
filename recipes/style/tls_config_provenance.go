@@ -468,7 +468,7 @@ func (f *tlsFlow) VisitExpression(e java.Expression, p any) java.J {
 		if !selectorName && id.FieldType != nil && id.FieldType.FlagsBitMap&16 == 0 {
 			f.referenced[id.FieldType] = f.pkg
 		}
-		if tlsMayCarryConfig(id.Type, map[java.JavaType]bool{}) && id.FieldType == nil && !f.imports[matcher.GetFullyQualifiedName(id.Type)] && id.Name != "_" && id.Name != "" && java.FindMarker[golang.Builtin](id.Markers) == nil {
+		if tlsMayCarryConfig(id.Type, map[java.JavaType]bool{}) && id.FieldType == nil && !f.imports[matcher.GetFullyQualifiedName(id.Type)] && id.Name != "_" && id.Name != "" && !isPredeclared(id, id.Name) {
 			// Type names have no variable binding, and are not value uses.
 			parent := f.Cursor().Parent()
 			isType := false
@@ -494,7 +494,7 @@ func (f *tlsFlow) VisitExpression(e java.Expression, p any) java.J {
 					isType = x.Key.Element == id || x.Value == id
 				case *golang.Channel:
 					isType = x.Value == id
-				case *java.ParameterizedType, *java.TypeParameter:
+				case *java.ParameterizedType, *java.TypeParameter, *golang.FuncType, *golang.Union, *golang.UnderlyingType:
 					isType = true
 				case *java.ControlParentheses:
 					if outer := parent.Parent(); outer != nil {

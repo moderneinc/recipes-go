@@ -27,13 +27,18 @@ callback-free configurations still change in positive regression tests, includin
 known `crypto/tls` consumers. The replacement is `!true`, avoiding a reference to
 a potentially shadowed `false`.
 
-The SDK remains the public pseudo-version
-`v0.0.44-0.20261202142829-41aa2c04f47f`, with no local replacement or Go workspace.
-It uses predeclared-identifier markers. The latest upstream revision of
-[the constant-binding PR](https://github.com/openrewrite/rewrite/pull/10236)
-instead represents this evidence through owner and flags; updating this dependency
-must update the guard and its tests together. Older persisted LSTs lacking the
-required evidence are inventoried but are not automatically repaired.
+The SDK is the public pseudo-version
+`v0.0.44-0.20261203084606-0be2c1d524c5`, with no local replacement or Go workspace.
+Boolean constants require a `builtin` owner and Public/Static/Final flags; nil
+requires its attributed `untyped nil` type and no variable binding. The guards
+use the representation from the merged
+[constant-binding PR](https://github.com/openrewrite/rewrite/pull/10236).
+Older persisted LSTs lacking this evidence are inventoried but not repaired.
+
+Opaque named types are possible configuration carriers, including named maps,
+arrays, slices, pointers and interfaces. A missing carrier binding holds the
+package's configurations. Nested type syntax and attributed package qualifiers
+are excluded from that check, while map-literal keys remain value uses.
 
 ## Source coverage
 
@@ -107,10 +112,14 @@ dynamic/unresolved and two were user bindings. These persisted trees lack the
 predeclared binding evidence required for repair; their findings differ from fresh
 source because vendor coverage and project dependency attribution differ.
 
-The scanning revision was installed as
+The earlier scanning revision was installed as
 `v0.44.1-0.20261203082134-bf4b8084f0b0` in CLI 4.14.4. Repair run
 `20261203083513-Tytmh` completed all 86 working-set repositories with no source
-edits. The audit rerun and independent review remain in progress; the draft is
-not yet approved for merging. The standard-library
-[Config documentation](https://pkg.go.dev/crypto/tls#Config) describes custom
-verification callbacks and their interaction with `InsecureSkipVerify`.
+edits; audit run `20261203084202-7I52J` returned the same seventeen rows.
+These runs predate the named-carrier fixes and SDK update. The current revision
+passes the full library check and both fresh-source probes above; independent
+review and a persisted-LST rerun are pending, so this PR remains draft.
+
+The standard-library [Config documentation](https://pkg.go.dev/crypto/tls#Config)
+describes custom verification callbacks and their interaction with
+`InsecureSkipVerify`.
