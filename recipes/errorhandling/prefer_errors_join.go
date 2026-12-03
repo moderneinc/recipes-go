@@ -251,27 +251,35 @@ func errorWrapImportCleanupReason(before, after *golang.CompilationUnit) string 
 	if before.Imports == nil {
 		return ""
 	}
+	fmtImports, multipleDeclarations := 0, false
+	for _, imp := range before.Imports.Elements {
+		if imp.Element.Path() == "fmt" {
+			fmtImports++
+		}
+		for _, marker := range imp.Element.Markers.Entries() {
+			switch marker.(type) {
+			case golang.ImportBlock, *golang.ImportBlock:
+				multipleDeclarations = true
+			}
+		}
+	}
+	if fmtImports > 1 {
+		return "multiple fmt import bindings require manual binding-specific cleanup"
+	}
 	uses := &errorWrapFmtUses{}
 	visitor.Init(uses).Visit(after, nil)
 	if uses.found {
 		return ""
 	}
-	grouped := false
-	for _, marker := range before.Imports.Markers.Entries() {
-		switch marker.(type) {
-		case golang.GroupedImport, *golang.GroupedImport:
-			grouped = true
-		}
-	}
-	for i, imp := range before.Imports.Elements {
+	for _, imp := range before.Imports.Elements {
 		if imp.Element.Path() != "fmt" {
 			continue
 		}
 		if imp.Element.Alias != nil && imp.Element.Alias.Element.Name == "." {
 			return "dot-imported fmt has no proved remaining use; manual import cleanup is required"
 		}
-		if i == 0 && !grouped && len(before.Imports.Elements) > 1 {
-			return "removing the first separate fmt import requires manual import-boundary cleanup"
+		if multipleDeclarations {
+			return "removing fmt across multiple import declarations requires manual import-boundary cleanup"
 		}
 	}
 	return ""

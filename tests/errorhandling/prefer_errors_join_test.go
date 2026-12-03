@@ -32,7 +32,7 @@ func TestSimplifyRedundantErrorWrapConstructors(t *testing.T) {
 		{"dot", `import (. "fmt"; "errors")`, `Errorf("%w", errors.New(message()))`, `errors.New(message())`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			before := "package main\n" + tc.imports + "\nfunc message() string { return \"failure\" }\nfunc f() error { return " + tc.expression + " }\n"
+			before := "package main\n" + tc.imports + "\nfunc message() string { return \"failure\" }\nfunc work() error { return " + tc.expression + " }\n"
 			after := strings.Replace(before, tc.expression, tc.result, 1)
 			// Keep imports independently used to make alias and dot resolution visible.
 			before += "var _ = " + map[string]string{"new": "fmt.Sprint", "nested": "fmt.Sprint", "aliases": "f.Sprint", "dot": "Sprint"}[tc.name] + "\n"
@@ -212,7 +212,20 @@ func TestSimplifyRedundantErrorWrapImportLayouts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			errorWrapSpec().RewriteRun(t,
 				test.GoMod("module example.com/app\ngo 1.13\n"),
-				test.Golang("package main\n"+tc.imports+"\nfunc f() error { return "+tc.call+"(\"%w\", errors.New(\"x\")) }\n"))
+				test.Golang("package main\n"+tc.imports+"\nfunc work() error { return "+tc.call+"(\"%w\", errors.New(\"x\")) }\n"))
+		})
+	}
+}
+
+func TestSimplifyRedundantErrorWrapAmbiguousImports(t *testing.T) {
+	for _, tc := range []struct{ imports, call, retained string }{
+		{"import ()\nimport \"fmt\"\nimport \"errors\"", "fmt.Errorf", ""},
+		{"import f \"fmt\"\nimport g \"fmt\"\nimport \"errors\"", "f.Errorf", "var _ = g.Sprint\n"},
+		{"import (. \"fmt\"; f \"fmt\"; \"errors\")", "Errorf", "var _ = f.Sprint\n"},
+	} {
+		t.Run(tc.imports, func(t *testing.T) {
+			errorWrapSpec().RewriteRun(t, test.GoMod("module example.com/app\ngo 1.13\n"),
+				test.Golang("package main\n"+tc.imports+"\nfunc work() error { return "+tc.call+"(\"%w\", errors.New(\"x\")) }\n"+tc.retained))
 		})
 	}
 }
