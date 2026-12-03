@@ -6,7 +6,9 @@ package simplification_test
 
 import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/parser"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
@@ -228,6 +230,9 @@ func TestOsChecksModuleEvidence(t *testing.T) {
 			test.GoMod("module example.com/sub\n\ngo 1.12\n").WithPath("./sub/../nested/go.mod"),
 			test.Golang(before).WithPath("nested/main.go"))
 	})
+	t.Run("windows_absolute_unknown", func(t *testing.T) {
+		osCheckSpec().RewriteRun(t, test.GoMod("module example.com/root\n\ngo 1.25\n"), test.Golang(before).WithPath(`C:\unrelated\main.go`))
+	})
 	t.Run("cross_file_build_variant", func(t *testing.T) {
 		osCheckSpec().RewriteRun(t, test.GoMod("module example.com/test\n\ngo 1.25\n"),
 			test.Golang(before).WithPath("main.go"),
@@ -297,6 +302,9 @@ import "os"
 
 func missing(err error) bool { return os.IsNotExist(err) }
 func exists(err error) bool { return os.IsExist(err) }
+var evaluations int
+func next() error { evaluations++; return os.ErrNotExist }
+func evaluate() bool { return os.IsNotExist(next()) }
 `
 	after := `package witness
 
@@ -307,6 +315,9 @@ import (
 
 func missing(err error) bool { return errors.Is(err, os.ErrNotExist) }
 func exists(err error) bool { return errors.Is(err, os.ErrExist) }
+var evaluations int
+func next() error { evaluations++; return os.ErrNotExist }
+func evaluate() bool { return errors.Is(next(), os.ErrNotExist) }
 `
 	checks := `package witness
 import (
@@ -320,6 +331,8 @@ type custom struct { calls *int; target error }
 func (c custom) Error() string { return "custom" }
 func (c custom) Is(target error) bool { *c.calls++; return target == c.target }
 func TestBehavior(t *testing.T) {
+ evaluations = 0
+ if !evaluate() || evaluations != 1 { t.Fatal("argument must evaluate once") }
  for _, tc := range []struct{ target error; old, got func(error) bool; system error }{
   {os.ErrNotExist, os.IsNotExist, missing, syscall.ENOENT},
   {os.ErrExist, os.IsExist, exists, syscall.EEXIST},
@@ -361,8 +374,8 @@ func TestBehavior(t *testing.T) {
 			}
 			return true
 		})
-		if calls != 2 {
-			t.Fatalf("wanted two attributed calls, got %d", calls)
+		if calls != 3 {
+			t.Fatalf("wanted three attributed calls, got %d", calls)
 		}
 		for _, bin := range bins {
 			nativeOsCheck(t, bin, printer.Print(cu), checks+"\nconst modern = true\n")
@@ -404,4 +417,60 @@ func f(err error) bool { return os.IsNotExist(err) }
 	t.Run("conflicting_module_files", func(t *testing.T) {
 		osCheckSpec().RewriteRun(t, test.GoMod("module example.com/test\n\ngo 1.13\n"), test.GoMod("module example.com/test\n\ngo 1.12\n").WithPath("./go.mod"), src)
 	})
+}
+
+func TestOsChecksUnparsedBoundaries(t *testing.T) {
+	for _, tc := range []struct{ name, broken string }{
+		{"module", "sub/go.mod"}, {"sibling", "sub/broken.go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gm, err := parser.ParseGoModFile("go.mod", "module example.com/test\n\ngo 1.13\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cu, err := parser.NewGoParser().Parse("sub/main.go", "package main\nimport \"os\"\nfunc f(err error) bool { return os.IsNotExist(err) }\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			broken := &java.ParseError{SourcePath: tc.broken, Text: "unparsed"}
+			r := &simplification.PreferErrorsIsForOsCheck{}
+			ctx := recipe.NewExecutionContext()
+			acc := r.InitialValue(ctx)
+			scan := r.Scanner(acc)
+			for _, src := range []java.Tree{gm, broken, cu} {
+				scan.Visit(src, ctx)
+			}
+			edit := r.EditorWithData(acc)
+			if actual := edit.Visit(cu, ctx); actual != cu {
+				t.Fatal("unparsed boundary must preserve the original tree")
+			}
+		})
+	}
+}
+
+func TestOsChecksWindowsModuleBoundary(t *testing.T) {
+	// RewriteRun classifies go.mod by Unix path.Base before invoking a recipe;
+	// pass parsed LSTs directly to model persisted Windows source paths.
+	root, err := parser.ParseGoModFile("go.mod", "module example.com/root\n\ngo 1.25\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nested, err := parser.ParseGoModFile(`sub\go.mod`, "module example.com/sub\n\ngo 1.12\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cu, err := parser.NewGoParser().Parse(`sub\main.go`, "package main\nimport \"os\"\nfunc f(err error) bool { return os.IsNotExist(err) }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &simplification.PreferErrorsIsForOsCheck{}
+	ctx := recipe.NewExecutionContext()
+	acc := r.InitialValue(ctx)
+	scan := r.Scanner(acc)
+	for _, src := range []java.Tree{root, nested, cu} {
+		scan.Visit(src, ctx)
+	}
+	if actual := r.EditorWithData(acc).Visit(cu, ctx); actual != cu {
+		t.Fatal("Windows module boundary was ignored")
+	}
 }

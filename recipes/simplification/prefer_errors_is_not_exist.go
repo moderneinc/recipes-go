@@ -51,7 +51,7 @@ func (*PreferErrorsIsForOsCheck) DataTables() []recipe.DataTableDescriptor {
 	return []recipe.DataTableDescriptor{OsExistenceChecks.Descriptor()}
 }
 func (*PreferErrorsIsForOsCheck) InitialValue(*recipe.ExecutionContext) any {
-	return &osCheckAcc{modules: map[string]osCheckModule{}, names: map[string]map[string]bool{}, uncertain: map[string]bool{}}
+	return &osCheckAcc{modules: map[string]osCheckModule{}, names: map[string]map[string]bool{}, uncertain: map[string]bool{}, unparsedDirs: map[string]bool{}}
 }
 func (*PreferErrorsIsForOsCheck) Scanner(a any) recipe.TreeVisitor {
 	return visitor.Init(&osCheckScanner{acc: a.(*osCheckAcc)})
@@ -66,8 +66,9 @@ type osCheckAcc struct {
 	// Conservatively reserve non-package identifiers across every supplied file
 	// and build variant in a package. This includes locals in other functions:
 	// without a lexical scope API a false hold is preferable to capturing a name.
-	names     map[string]map[string]bool
-	uncertain map[string]bool
+	names        map[string]map[string]bool
+	uncertain    map[string]bool
+	unparsedDirs map[string]bool
 }
 
 func osCheckPath(p string) string { return path.Clean(strings.ReplaceAll(p, "\\", "/")) }
@@ -88,7 +89,7 @@ func (a *osCheckAcc) owner(source string) osCheckModule {
 			return m
 		}
 		next := path.Dir(dir)
-		if next == dir {
+		if next == dir || (len(dir) == 2 && dir[1] == ':') {
 			break
 		}
 		dir = next
@@ -105,8 +106,18 @@ type osCheckScanner struct {
 // A supplied but unparsed go.mod still establishes a boundary: never let
 // an outer module's version leak through it.
 func (s *osCheckScanner) PreVisit(t java.Tree, p any) java.Tree {
+	source := ""
 	if sf, ok := t.(interface{ GetSourcePath() string }); ok {
-		file := osCheckPath(sf.GetSourcePath())
+		source = sf.GetSourcePath()
+	}
+	if failed, ok := t.(*java.ParseError); ok {
+		source = failed.SourcePath
+		if strings.HasSuffix(source, ".go") {
+			s.acc.unparsedDirs[path.Dir(osCheckPath(source))] = true
+		}
+	}
+	if source != "" {
+		file := osCheckPath(source)
 		if path.Base(file) == "go.mod" {
 			if _, parsed := t.(*golang.GoMod); !parsed {
 				s.acc.modules[path.Dir(file)] = osCheckModule{file: file, reason: "unparsed owning go.mod"}
@@ -204,7 +215,7 @@ func (v *osCheckEditor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) 
 	v.errorsName = "errors"
 	v.bindingReason = ""
 	v.addErrors = true
-	if v.acc.uncertain[osCheckPackage(cu)] {
+	if v.acc.uncertain[osCheckPackage(cu)] || v.acc.unparsedDirs[path.Dir(osCheckPath(cu.SourcePath))] {
 		v.bindingReason = "partial type attribution in supplied package files"
 	}
 	if marker := java.FindMarker[golang.GoResolutionResult](cu.Markers); marker != nil {
