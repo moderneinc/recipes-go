@@ -4,6 +4,7 @@
 package simplification_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/parser"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 	"github.com/stretchr/testify/require"
 )
@@ -56,6 +58,7 @@ func TestReviewMinMaxDiscardedShapes(t *testing.T) {
 			require.Same(t, cu, audit)
 			after, rows := minMaxApply(t, &simplification.PreferMinMaxBuiltin{}, cu)
 			require.Equal(t, auditRows, rows)
+			require.NotEmpty(t, rows)
 			for _, row := range rows {
 				require.False(t, row.Eligible, "discarded call must be held: %+v", row)
 			}
@@ -195,4 +198,35 @@ func TestReviewMinMaxFileVersions(t *testing.T) {
 			reviewMinMaxNative(t, map[string]string{"main.go": printer.Print(after)}, c.version)
 		})
 	}
+}
+
+type reviewMinMaxSignatures struct {
+	visitor.GoVisitor
+	signatures []string
+}
+
+func (v *reviewMinMaxSignatures) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
+	if strings.EqualFold(mi.Name.Name, "min") || strings.EqualFold(mi.Name.Name, "max") {
+		mt := mi.MethodType
+		v.signatures = append(v.signatures, fmt.Sprintf("%s flags=%d names=%v defaults=%v annotations=%v throws=%v generics=%v", readDirType(mt), mt.FlagsBitMap, mt.ParameterNames, mt.DefaultValue, mt.Annotations, mt.ThrownExceptions, mt.DeclaredFormalTypeNames))
+	}
+	return v.GoVisitor.VisitMethodInvocation(mi, p)
+}
+func TestReviewMinMaxSignatureMetadata(t *testing.T) {
+	source := readDirSource(t, `package p;import "math";func f(x float64)float64{return math.Min(math.Max(x,0),2)}`)
+	cu, err := parser.NewGoParser().Parse("main.go", source)
+	require.NoError(t, err)
+	original := &reviewMinMaxSignatures{}
+	visitor.Init(original).Visit(cu, nil)
+	after, _ := minMaxApply(t, &simplification.PreferMinMaxBuiltin{}, cu)
+	fresh, err := parser.NewGoParser().Parse("main.go", printer.Print(after))
+	require.NoError(t, err)
+	a, b := &reviewMinMaxSignatures{}, &reviewMinMaxSignatures{}
+	visitor.Init(a).Visit(after, nil)
+	visitor.Init(b).Visit(fresh, nil)
+	require.Len(t, a.signatures, 2)
+	require.Equal(t, b.signatures, a.signatures)
+	unchanged := &reviewMinMaxSignatures{}
+	visitor.Init(unchanged).Visit(cu, nil)
+	require.Equal(t, original.signatures, unchanged.signatures)
 }
