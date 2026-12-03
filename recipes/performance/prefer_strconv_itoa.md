@@ -51,6 +51,8 @@ come from the stdlib template and retain `Itoa(int) string` attribution.
 Second cycles preserve tree identity. Held candidates are recorded once per
 execution context in `org.openrewrite.golang.table.ItoaHeldConversions`
 (`sourcePath`, `expression`, `reason`); successes and unrelated formats add no row.
+Files under `testdata` containing analyzer `want` expectations are held so that
+cleanup does not erase their intentional diagnostic examples.
 
 Tests compile and run complete native originals and actual generated outputs,
 including complete original attribution followed by subset recipe input,

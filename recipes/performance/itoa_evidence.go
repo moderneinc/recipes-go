@@ -87,6 +87,19 @@ func (e *itoaEvidence) resolveSource(f *itoaSource) {
 	if err != nil {
 		return
 	}
+	if strings.Contains("/"+f.path, "/testdata/") {
+		for _, group := range parsed.Comments {
+			for _, comment := range group.List {
+				text := strings.TrimSpace(strings.TrimPrefix(comment.Text, "//"))
+				if text == "want" || strings.HasPrefix(text, "want ") || strings.HasPrefix(text, "want\t") {
+					for _, call := range f.calls {
+						e.plans[call.id] = itoaPlan{reason: "Analyzer testdata contains want expectations for intentional diagnostic examples"}
+					}
+					return
+				}
+			}
+		}
+	}
 	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Scopes: map[ast.Node]*types.Scope{}}
 	cfg := types.Config{Importer: importer.Default(), Error: func(error) {}}
 	if _, err := cfg.Check("itoa/evidence/"+f.pkg, fset, []*ast.File{parsed}, info); err != nil {

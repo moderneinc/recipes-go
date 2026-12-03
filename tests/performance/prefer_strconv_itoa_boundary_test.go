@@ -22,6 +22,30 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
+func TestPreferStrconvItoaAnalyzerFixture(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, comment string
+		held                bool
+	}{
+		{"diagnostic fixture", "testdata/src/example/example.go", `// want "integer formatting"`, true},
+		{"ordinary source", "example.go", `// want "integer formatting"`, false},
+		{"ordinary testdata", "testdata/example.go", "// decimal text", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package example\nimport \"fmt\"\nfunc render() string {\nreturn fmt.Sprintf(\"%d\", 42) " + tc.comment + "\n}\n"
+			cu, err := parser.NewGoParser().Parse(tc.path, src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := recipe.NewExecutionContext()
+			after := itoaRun(t, []java.Tree{cu}, ctx)[0]
+			if (after == cu) != tc.held {
+				t.Fatalf("held=%v want %v: %s", after == cu, tc.held, printer.Print(after))
+			}
+		})
+	}
+}
+
 // Parse the COMPLETE module, then supply only render.go and go.mod to the
 // recipe. This is not partial attribution: the SDK erases the pointer even
 // when every original declaration is present during attribution.
