@@ -12,9 +12,9 @@ import (
 )
 
 // Replaces `err == io.EOF` with `errors.Is(err, io.EOF)` (and the negated form)
-// for correct wrapped error handling.
+// when wrapper-aware matching is intended.
 type PreferErrorsIsEOF struct {
-	recipe.Base
+	errorsIsRecipe
 }
 
 func (r *PreferErrorsIsEOF) Name() string {
@@ -24,7 +24,7 @@ func (r *PreferErrorsIsEOF) DisplayName() string {
 	return "Prefer errors.Is for io.EOF comparison"
 }
 func (r *PreferErrorsIsEOF) Description() string {
-	return "Replace `err == io.EOF` with `errors.Is(err, io.EOF)` and `err != io.EOF` with `!errors.Is(err, io.EOF)` for correct wrapped error handling."
+	return "Replace `err == io.EOF` with `errors.Is(err, io.EOF)` and `err != io.EOF` with `!errors.Is(err, io.EOF)` when wrapper-aware matching is intended. `errors.Is` unwraps errors and can invoke custom `Is` methods, changing results and side effects. Exact identity checks are legitimate, especially for `io.Reader` EOF contracts; select this recipe deliberately. Requires a known owning module with Go 1.13 or newer; uncertain cases are held for review."
 }
 func (r *PreferErrorsIsEOF) Tags() []string { return []string{"error-handling"} }
 
@@ -34,12 +34,12 @@ func (r *PreferErrorsIsEOF) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func (r *PreferErrorsIsEOF) Editor() recipe.TreeVisitor {
-	return visitor.Init(&preferErrorsIsEOFVisitor{})
+func (r *PreferErrorsIsEOF) EditorWithData(acc any) recipe.TreeVisitor {
+	return visitor.Init(&preferErrorsIsEOFVisitor{errorsIsVisitor: errorsIsVisitor{acc: acc.(*errorsIsAcc)}})
 }
 
 type preferErrorsIsEOFVisitor struct {
-	visitor.GoVisitor
+	errorsIsVisitor
 }
 
 func (v *preferErrorsIsEOFVisitor) VisitBinary(bin *java.Binary, p any) java.J {
@@ -48,8 +48,8 @@ func (v *preferErrorsIsEOFVisitor) VisitBinary(bin *java.Binary, p any) java.J {
 	if bin.Operator.Element != java.Equal && bin.Operator.Element != java.NotEqual {
 		return bin
 	}
-	if errExpr, sentinel, ok := matchSentinel(bin, "io", "EOF"); ok {
-		return rewriteToErrorsIs(v, bin, errExpr, sentinel)
+	if errExpr, sentinel, ok := v.matchSentinel(bin, "io", "EOF", p); ok {
+		return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 	}
 	return bin
 }

@@ -12,9 +12,9 @@ import (
 )
 
 // Replaces `err == context.Canceled` and `err == context.DeadlineExceeded` with
-// `errors.Is` (and the negated forms) for correct wrapped error handling.
+// `errors.Is` (and the negated forms) when wrapper-aware matching is intended.
 type PreferErrorsIsContext struct {
-	recipe.Base
+	errorsIsRecipe
 }
 
 func (r *PreferErrorsIsContext) Name() string {
@@ -24,7 +24,7 @@ func (r *PreferErrorsIsContext) DisplayName() string {
 	return "Prefer errors.Is for context error comparison"
 }
 func (r *PreferErrorsIsContext) Description() string {
-	return "Replace `err == context.Canceled` and `err == context.DeadlineExceeded` with `errors.Is` for correct wrapped error handling."
+	return "Replace `err == context.Canceled` and `err == context.DeadlineExceeded` with `errors.Is` when wrapper-aware matching is intended. `errors.Is` unwraps errors and can invoke custom `Is` methods, changing results and side effects. Exact identity checks are legitimate, especially for `io.Reader` EOF contracts; select this recipe deliberately. Requires a known owning module with Go 1.13 or newer; uncertain cases are held for review."
 }
 func (r *PreferErrorsIsContext) Tags() []string { return []string{"error-handling"} }
 
@@ -34,12 +34,12 @@ func (r *PreferErrorsIsContext) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func (r *PreferErrorsIsContext) Editor() recipe.TreeVisitor {
-	return visitor.Init(&preferErrorsIsContextVisitor{})
+func (r *PreferErrorsIsContext) EditorWithData(acc any) recipe.TreeVisitor {
+	return visitor.Init(&preferErrorsIsContextVisitor{errorsIsVisitor: errorsIsVisitor{acc: acc.(*errorsIsAcc)}})
 }
 
 type preferErrorsIsContextVisitor struct {
-	visitor.GoVisitor
+	errorsIsVisitor
 }
 
 func (v *preferErrorsIsContextVisitor) VisitBinary(bin *java.Binary, p any) java.J {
@@ -49,8 +49,8 @@ func (v *preferErrorsIsContextVisitor) VisitBinary(bin *java.Binary, p any) java
 		return bin
 	}
 	for _, name := range []string{"Canceled", "DeadlineExceeded"} {
-		if errExpr, sentinel, ok := matchSentinel(bin, "context", name); ok {
-			return rewriteToErrorsIs(v, bin, errExpr, sentinel)
+		if errExpr, sentinel, ok := v.matchSentinel(bin, "context", name, p); ok {
+			return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 		}
 	}
 	return bin

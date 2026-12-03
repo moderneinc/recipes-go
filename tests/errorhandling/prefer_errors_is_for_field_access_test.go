@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsForFieldAccessEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -40,6 +41,7 @@ func TestPreferErrorsIsForFieldAccessEqual(t *testing.T) {
 func TestPreferErrorsIsForFieldAccessNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -66,6 +68,7 @@ func TestPreferErrorsIsForFieldAccessNotEqual(t *testing.T) {
 func TestPreferErrorsIsForFieldAccessEOFAddsErrorsImport(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -92,6 +95,7 @@ func TestPreferErrorsIsForFieldAccessEOFAddsErrorsImport(t *testing.T) {
 func TestPreferErrorsIsForFieldAccessNoChangeNil(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -105,6 +109,7 @@ func TestPreferErrorsIsForFieldAccessNoChangeNil(t *testing.T) {
 func TestPreferErrorsIsForFieldAccessNoChangeNonSentinel(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -119,6 +124,7 @@ func TestPreferErrorsIsForFieldAccessNoChangeNonSentinel(t *testing.T) {
 func TestPreferErrorsIsForFieldAccessNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -129,4 +135,43 @@ func TestPreferErrorsIsForFieldAccessNoChangeNonError(t *testing.T) {
 			}
 		`),
 	)
+}
+
+func TestPreferErrorsIsForFieldAccessPreservesEvaluation(t *testing.T) {
+	for _, comparison := range []string{"box().EOF == next()", "box().EOF != <-ch"} {
+		src := `package p
+import "io"
+var ch chan error
+func box() struct{EOF error} {return struct{EOF error}{io.EOF}}
+func next() error {return io.EOF}
+func f() bool {return ` + comparison + `}
+`
+		test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{}).RewriteRun(t,
+			test.GoMod("module example.com/p\ngo 1.13\n"), test.Golang(src))
+	}
+}
+
+func TestPreferErrorsIsForFieldAccessModuleAndBindingHolds(t *testing.T) {
+	const src = "package p\nimport \"io\"\nfunc f(err error) bool {return err == io.EOF}\n"
+	for _, mod := range []string{"", "module example.com/p\ngo 1.12\n"} {
+		sources := []test.Sources{test.Golang(src)}
+		if mod != "" {
+			sources = append(sources, test.GoMod(mod))
+		}
+		test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{}).RewriteRun(t, sources...)
+	}
+	test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{}).RewriteRun(t,
+		test.GoMod("module example.com/p\ngo 1.13\n"), test.Golang(src).WithPath("f.go"),
+		test.Golang("package p\nvar errors = 1\n").WithPath("sibling.go"))
+}
+
+func TestPreferErrorsIsForFieldAccessLeftStructFieldHeld(t *testing.T) {
+	// A field load can dereference and panic before next() runs. Only a proven
+	// imported package field is safe to move into the second argument.
+	test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsForFieldAccess{}).RewriteRun(t,
+		test.GoMod("module example.com/p\ngo 1.13\n"), test.Golang(`package p
+ type box struct {EOF error}
+ func next() error {return nil}
+ func f(b *box) bool {return b.EOF == next()}
+ `))
 }

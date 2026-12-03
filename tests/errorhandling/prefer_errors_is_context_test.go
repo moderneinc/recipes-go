@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsContextCanceledEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsContext{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -40,6 +41,7 @@ func TestPreferErrorsIsContextCanceledEqual(t *testing.T) {
 func TestPreferErrorsIsContextCanceledNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsContext{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -66,6 +68,7 @@ func TestPreferErrorsIsContextCanceledNotEqual(t *testing.T) {
 func TestPreferErrorsIsContextDeadlineEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsContext{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -92,6 +95,7 @@ func TestPreferErrorsIsContextDeadlineEqual(t *testing.T) {
 func TestPreferErrorsIsContextDeadlineNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsContext{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -118,6 +122,7 @@ func TestPreferErrorsIsContextDeadlineNotEqual(t *testing.T) {
 func TestPreferErrorsIsContextNoChangeNilCheck(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsContext{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -132,6 +137,7 @@ func TestPreferErrorsIsContextNoChangeNilCheck(t *testing.T) {
 func TestPreferErrorsIsContextNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsContext{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 

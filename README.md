@@ -97,12 +97,34 @@ mod run . --recipe org.openrewrite.golang.codequality.SimplifyBooleanExpression
 
 ### Error Handling
 
-- **errors.Is migration**: `err == io.EOF` to `errors.Is(err, io.EOF)` for 8+ common sentinels
+- **errors.Is migration**: Deliberately selected wrapper-aware comparisons for seven standard sentinels, plus generic error comparisons
 - **errors.As migration**: `if myErr, ok := err.(*T); ok` to `var myErr *T; if errors.As(err, &myErr)`
 - **Error wrapping**: `return err` to `return fmt.Errorf("funcName: %w", err)`
 - **Sentinel extraction**: Inline `errors.New("msg")` to package-level `var ErrMsg` declarations
 - **fmt.Errorf verb**: `fmt.Errorf("...: %s", err)` to `fmt.Errorf("...: %w", err)`
 - **Swallowed error**: `if err != nil { return }` to `if err != nil { return err }`
+
+The sentinel comparison recipes (`PreferErrorsIsEOF`, `PreferErrorsIsSqlNoRows`,
+`PreferErrorsIsContext`, `PreferErrorsIsNetClosed`, `PreferErrorsIsHttpServerClosed`,
+and `PreferErrorsIsOsInvalid`) change comparison semantics: `errors.Is` traverses
+wrapped errors and may invoke custom `Is` methods. Results and side effects can
+change. Exact identity checks are legitimate, especially under `io.Reader`'s EOF
+contract. Choose these transformations only when wrapper-aware matching is intended;
+review the output before delivery.
+
+These recipes and their two generic helper callers require the nearest known owning
+`go.mod` to permit Go 1.13. A supplied, parsed `go.mod` without a `go` directive
+means Go 1.16; missing, conflicting or unparsed module evidence does not. They do
+not edit module requirements. Exact standard sentinel identity must be resolved.
+Proven sentinel import aliases are supported; dot imports, aliased or blank
+`errors` imports, and `errors` name collisions are conservatively held. The binding
+scan includes every supplied sibling file and build variant, and can hold an entire
+directory even for a collision in another function. It cannot inspect files absent
+from the supplied source set. Supply complete packages and their module boundaries.
+Operand/operator comments and unsafe movement of a left-hand generic field are
+also held. `org.openrewrite.golang.table.ErrorsIsHeldComparisons` records the source,
+comparison and reason for review. A held comparison is unchanged, not an automatic
+recommendation to broaden its semantics.
 
 ### Style & Security
 
