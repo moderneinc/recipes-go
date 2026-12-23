@@ -1,0 +1,5 @@
+Source path,Class name,Simple name,Asset type,Description,Fields
+recipes/style/audit_exec_command.go,style.AuditExecCommand,AuditExecCommand,DTO,DTO audit exec command with fields: recipe.Base,recipe.Base
+recipes/style/audit_json_raw_message.go,style.AuditJsonRawMessage,AuditJsonRawMessage,DTO,DTO audit json raw message with fields: recipe.Base,recipe.Base
+recipes/style/use_parameterized_sql_query.go,style.UseParameterizedSqlQuery,UseParameterizedSqlQuery,DTO,DTO use parameterized sql query with fields: recipe.Base,recipe.Base
+recipes/migration/jsonv2/relocate_raw_message.go,jsonv2.RelocateRawMessage,RelocateRawMessage,DTO,"DTO relocate raw message with fields: recipe.Base, preserveV1","recipe.Base, preserveV1"
