@@ -1,0 +1,2 @@
+Entity ID,Source path,Client class,Target service,Client type,Protocol,Base URL
+external:tests/migration/awssdkv2/compile_test.go#Get:unknown,tests/migration/awssdkv2/compile_test.go,tests/migration/awssdkv2/compile_test.go,unknown,net/http,,

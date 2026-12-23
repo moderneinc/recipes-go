@@ -1,2 +1,12 @@
 Source path,Class name,Method name,Pattern type,Exception types,Handling strategy,Logging framework,Log level
 build.gradle.kts,,findGo,try-catch,Exception,ignore,,
+diagnostic/known.go,,,panic,error,panic,,
+tests/validation_test.go,,,error-return,error,error-return,,
+tests/validation_test.go,,,panic-recover,error,panic-recover,,
+tests/validation_test.go,,,error-return,error,error-return,,
+tests/attribution_test.go,,,panic-recover,error,panic-recover,,
+tests/attribution_test.go,,,error-return,error,error-return,,
+tests/migration/awssdkv2/compile_test.go,,,error-return,error,error-return,,
+tests/migration/awssdkv2/compile_test.go,,,panic,error,panic,,
+tests/migration/awssdkv2/compile_test.go,,,error-return,error,error-return,,
+recipes/migration/awssdkv2/migratable_sweep_test.go,,,error-return,error,error-return,,
