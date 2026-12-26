@@ -14,7 +14,7 @@ import (
 
 // racyMarker is the search marker the recipe attaches to a channel length
 // check.
-const racyMarker = "/*~~(channel length check is racy; the value can change between check and send/receive)~~>*/"
+const racyMarker = "/*~~(Another goroutine can change the channel's length between this check and the next send or receive, so the answer may already be wrong.)~~>*/"
 
 // The length check is flagged regardless of channel direction, comparison
 // operator, or which side of the comparison the len call sits on.

@@ -133,15 +133,15 @@ const (
 // v1OnlyPackages are the v1 sub-packages with no drop-in v2 counterpart. A file
 // importing one cannot be migrated mechanically.
 var v1OnlyPackages = map[string]string{
-	v1Aws + "/defaults":     "v2 builds defaults through config.LoadDefaultConfig",
-	v1Aws + "/awsutil":      "awsutil has no v2 counterpart",
-	v1Aws + "/corehandlers": "the v1 handler stack was replaced by smithy middleware",
+	v1Aws + "/defaults":     "v2 has no `defaults` package. `config.LoadDefaultConfig` builds the defaults instead.",
+	v1Aws + "/awsutil":      "`awsutil` has no v2 counterpart.",
+	v1Aws + "/corehandlers": "v2 replaced the v1 handler stack with smithy middleware.",
 	// v2 moved or dropped these service sub-packages, so the generic service
 	// mapping would point them at paths that do not exist. Each reason is the
 	// migration path, since the blockers table is where a user reads it.
-	v1ServicePkg + "s3/s3crypto": "s3crypto has no v2 package: move to github.com/aws/amazon-s3-encryption-client-go/v3, whose default " +
-		"policy reads and writes the format v1's V2 client did, and set EnableLegacyUnauthenticatedModes to read objects v1's original client wrote; " +
-		"move on to v4's key-committing format only once every reader of the bucket is on v3",
+	v1ServicePkg + "s3/s3crypto": "`s3crypto` has no v2 package. Move to `github.com/aws/amazon-s3-encryption-client-go/v3`, whose default " +
+		"policy reads and writes the same format as v1's V2 client. Set `EnableLegacyUnauthenticatedModes` to read objects that v1's original client wrote. " +
+		"Move on to v4's key-committing format only once every reader of the bucket is on v3.",
 }
 
 // blockedCallSuffixes are v1 operation shapes with no single-call v2 form: the

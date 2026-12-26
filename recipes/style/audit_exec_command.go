@@ -57,5 +57,5 @@ func (v *auditExecCommandVisitor) VisitMethodInvocation(mi *java.MethodInvocatio
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "exec.Command call; ensure arguments are not from untrusted input"))
+	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "This runs an external command. Untrusted input in its arguments can lead to command injection, so validate it first."))
 }

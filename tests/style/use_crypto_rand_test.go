@@ -28,7 +28,7 @@ func TestUseCryptoRandIntn(t *testing.T) {
 			import "math/rand"
 
 			func f() int {
-				return /*~~(consider using crypto/rand for security-sensitive randomness)~~>*/rand.Intn(10)
+				return /*~~(Values from `+"`math/rand`"+` can be predicted. Use `+"`crypto/rand`"+` for tokens, keys and anything else that has to stay secret.)~~>*/rand.Intn(10)
 			}
 		`),
 	)
@@ -51,7 +51,7 @@ func TestUseCryptoRandFloat64(t *testing.T) {
 			import "math/rand"
 
 			func f() float64 {
-				return /*~~(consider using crypto/rand for security-sensitive randomness)~~>*/rand.Float64()
+				return /*~~(Values from `+"`math/rand`"+` can be predicted. Use `+"`crypto/rand`"+` for tokens, keys and anything else that has to stay secret.)~~>*/rand.Float64()
 			}
 		`),
 	)

@@ -65,26 +65,26 @@ func (v *findUsageVisitor) VisitImport(imp *java.Import, p any) java.J {
 	}
 	if path == v1Request {
 		return imp.WithMarkers(java.MarkupInfo(imp.Markers,
-			"a session's Send and UnmarshalError handlers become smithy middleware on the config's APIOptions; the rest of the request plumbing has no v2 counterpart"))
+			"In v2, a session's `Send` and `UnmarshalError` handlers become smithy middleware on the config's `APIOptions`. The rest of the request plumbing has no v2 counterpart."))
 	}
 	if path == v1DynamodbAttribute {
 		return imp.WithMarkers(java.MarkupInfo(imp.Markers,
-			"migrates to a port of this package generated under "+attributePortDir+", which stores and reads items as v1 did; v2's attributevalue ignores json struct tags and stores empty values as themselves where v1 stored NULL. A type implementing its Marshaler or Unmarshaler holds the package on v1"))
+			"This import moves to a port of the package generated under `"+attributePortDir+"`, which stores and reads items as v1 did. v2's own `attributevalue` ignores `json` struct tags and stores empty values as they are, where v1 stored `NULL`. If a type implements v1's `Marshaler` or `Unmarshaler`, the package that declares the type stays on v1."))
 	}
 	if path == v1Awserr {
 		return imp.WithMarkers(java.MarkupInfo(imp.Markers,
-			"awserr was replaced by smithy's typed errors: an assertion to awserr.Error becomes errors.As against smithy.APIError"))
+			"v2 uses smithy's typed errors instead of `awserr`. Replace an assertion to `awserr.Error` with `errors.As` and a `smithy.APIError`."))
 	}
 	if newPath, ok := MapPath(path); ok {
 		if path == v1Session {
 			return imp.WithMarkers(java.MarkupWarn(imp.Markers,
-				"the v1 session is gone: load a config with "+v2Config+".LoadDefaultConfig(ctx) and build clients from it"))
+				"v2 has no session. Load a config with `"+v2Config+".LoadDefaultConfig(ctx)` and build the clients from it."))
 		}
-		return imp.WithMarkers(java.MarkupInfo(imp.Markers, "migrates to "+newPath))
+		return imp.WithMarkers(java.MarkupInfo(imp.Markers, "This import becomes `"+newPath+"` in v2."))
 	}
 	if underV1(path) {
 		return imp.WithMarkers(java.MarkupWarn(imp.Markers,
-			"no aws-sdk-go-v2 counterpart is known for this package"))
+			"This package has no known counterpart in `aws-sdk-go-v2`."))
 	}
 	return imp
 }
@@ -98,7 +98,7 @@ func (v *findUsageVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p an
 
 	if helper, ok := qualifiedCall(mi, v.awsPkg); ok {
 		if renamed, isHelper := valueHelperRenames[helper]; isHelper {
-			return mi.WithMarkers(java.MarkupInfo(mi.Markers, "aws."+helper+" became aws."+renamed))
+			return mi.WithMarkers(java.MarkupInfo(mi.Markers, "v2 renamed `aws."+helper+"` to `aws."+renamed+"`."))
 		}
 		return mi
 	}
@@ -108,18 +108,20 @@ func (v *findUsageVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p an
 	}
 
 	if rdsCall, ok := qualifiedCall(mi, v.rdsutilsPkg); ok && rdsCall != buildAuthToken {
-		return mi.WithMarkers(java.MarkupWarn(mi.Markers, "rdsutils."+rdsCall+" "+rdsConnectionBuilderReason))
+		return mi.WithMarkers(java.MarkupWarn(mi.Markers,
+			"v2 has no `rdsutils."+rdsCall+"`. Build the DSN by hand, with the token from `"+v2RdsAuth+".BuildAuthToken` as the password. "+
+				"Set the `tls` and `allowCleartextPasswords` parameters too, as v1's builder did."))
 	}
 
 	if credCall, ok := qualifiedCall(mi, v.credentialsPkg); ok && credCall == "NewStaticCredentials" {
 		return mi.WithMarkers(java.MarkupInfo(mi.Markers,
-			"credentials.NewStaticCredentials became credentials.NewStaticCredentialsProvider"))
+			"In v2, this is `credentials.NewStaticCredentialsProvider`."))
 	}
 
 	// A client constructor on a service package.
 	if _, ok := v.serviceCall(mi); ok && name == "New" {
 		return mi.WithMarkers(java.MarkupInfo(mi.Markers,
-			"a v2 client is built from a config: New(sess) became NewFromConfig(cfg)"))
+			"v2 builds a client from a config, not a session. Replace `New(sess)` with `NewFromConfig(cfg)`."))
 	}
 
 	// An operation on a client value.
@@ -135,10 +137,10 @@ func (v *findUsageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) java.J 
 	if name, ok := qualifiedRef(fa, v.awsPkg); ok {
 		if name == "Config" {
 			return fa.WithMarkers(java.MarkupWarn(fa.Markers,
-				"v2's aws.Config is loaded rather than constructed, and its Region is a string where v1's was a *string"))
+				"In v2 you load an `aws.Config` instead of constructing one. Its `Region` is a `string`, where v1 had a `*string`."))
 		}
 		if !awsPackageSurvivors[name] && valueHelperRenames[name] == "" {
-			return fa.WithMarkers(java.MarkupWarn(fa.Markers, "aws."+name+" has no unchanged v2 counterpart"))
+			return fa.WithMarkers(java.MarkupWarn(fa.Markers, "v2 changed or removed `aws."+name+"`."))
 		}
 		return fa
 	}
@@ -152,7 +154,7 @@ func (v *findUsageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) java.J 
 			return fa
 		}
 		return fa.WithMarkers(java.MarkupWarn(fa.Markers,
-			service+"."+name+" moved to "+v2ServicePath(service)+"/types in v2"))
+			"v2 moved `"+service+"."+name+"` to `"+v2ServicePath(service)+"/types`."))
 	}
 	return fa
 }
@@ -174,26 +176,27 @@ func (v *findUsageVisitor) serviceCall(mi *java.MethodInvocation) (string, bool)
 func sessionGuidance(call string) string {
 	switch call {
 	case "Must":
-		return "session.Must has no v2 counterpart: config.LoadDefaultConfig returns an error that has to be handled rather than panicked on"
+		return "v2 has no `session.Must`. `config.LoadDefaultConfig` returns an error, so handle it instead of panicking."
 	case "NewSession", "New", "NewSessionWithOptions":
-		return "build a config instead: config.LoadDefaultConfig(ctx, config.WithRegion(region)), then pass it to each client's NewFromConfig"
+		return "In v2, a config replaces the session. Load one with `config.LoadDefaultConfig(ctx, config.WithRegion(region))` and pass it to each client's `NewFromConfig`."
 	}
-	return "the v1 session has no v2 counterpart; load a config with config.LoadDefaultConfig(ctx) instead"
+	return "The v1 session has no v2 counterpart. Load a config with `config.LoadDefaultConfig(ctx)` instead."
 }
 
 // operationGuidance describes the v2 form of a v1 operation-shaped call.
 func operationGuidance(name string) string {
 	if strings.HasPrefix(name, waiterPrefix) {
-		return name + " became a waiter type: build one with " + strings.TrimPrefix(name, waiterPrefix) + "Waiter and call Wait(ctx, params, maxWait)"
+		waiter := strings.TrimSuffix(strings.TrimPrefix(name, waiterPrefix), "WithContext") + "Waiter"
+		return "In v2, waiters are types. Create a `" + waiter + "` and call `Wait(ctx, params, maxWait)` on it instead of `" + name + "`."
 	}
 	for _, suffix := range blockedCallSuffixes {
 		if strings.HasSuffix(name, suffix) && name != suffix {
 			base := strings.TrimSuffix(name, suffix)
-			return name + " became a paginator: build one with New" + base + "Paginator(client, params) and loop while HasMorePages()"
+			return "v2 has a paginator instead of `" + name + "`. Create one with `New" + base + "Paginator(client, params)` and loop while `HasMorePages()` is true."
 		}
 	}
 	if strings.HasSuffix(name, "WithContext") && name != "WithContext" {
-		return name + " became " + strings.TrimSuffix(name, "WithContext") + ", since every v2 operation takes a context"
+		return "Every v2 operation takes a context, so `" + name + "` is now `" + strings.TrimSuffix(name, "WithContext") + "`."
 	}
 	return ""
 }

@@ -44,5 +44,5 @@ func (v *findUsageVisitor) VisitImport(imp *java.Import, p any) java.J {
 		return imp
 	}
 	return imp.WithMarkers(java.MarkupInfo(imp.Markers,
-		"github.com/golang/mock is archived; migrate this import to "+newPath))
+		"`github.com/golang/mock` is archived. Import `"+newPath+"` instead."))
 }

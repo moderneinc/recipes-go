@@ -92,9 +92,11 @@ func (v *findDeprecatedAtomicFunctionsVisitor) VisitMethodInvocation(mi *java.Me
 		return mi
 	}
 
-	if method, _ := parseAtomicFunc(mi.Name.Name); method == "" {
+	method, typeSuffix := parseAtomicFunc(mi.Name.Name)
+	if method == "" {
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32)"))
+	return mi.WithMarkers(java.MarkupWarn(mi.Markers,
+		"Go 1.19 added `atomic."+typeSuffix+"`, which is harder to misuse than this function. Declare the variable with that type and call `"+method+"` on it."))
 }

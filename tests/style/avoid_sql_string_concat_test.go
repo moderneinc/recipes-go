@@ -24,7 +24,7 @@ func TestAvoidSqlStringConcat(t *testing.T) {
 			package main
 
 			func f(table string) string {
-				return /*~~(possible SQL injection via string concatenation)~~>*/"SELECT * FROM " + table
+				return /*~~(This looks like SQL built by joining strings. If any part comes from user input, it allows SQL injection. Use a parameterized query instead.)~~>*/"SELECT * FROM " + table
 			}
 		`),
 	)

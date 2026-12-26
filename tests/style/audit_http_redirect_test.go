@@ -28,7 +28,7 @@ func TestAuditHttpRedirect(t *testing.T) {
 			import "net/http"
 
 			func handler(w http.ResponseWriter, r *http.Request) {
-				/*~~(review redirect target and status code)~~>*/http.Redirect(w, r, "/login", 302)
+				/*~~(If the target comes from user input, validate it before redirecting. Check that the status code is the right one too.)~~>*/http.Redirect(w, r, "/login", 302)
 			}
 		`),
 	)

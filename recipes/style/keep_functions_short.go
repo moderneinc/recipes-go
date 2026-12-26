@@ -5,6 +5,8 @@
 package style
 
 import (
+	"fmt"
+
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
@@ -56,7 +58,7 @@ func (v *keepFunctionsShortVisitor) VisitMethodDeclaration(md *java.MethodDeclar
 	}
 
 	return md.WithName(md.Name.WithMarkers(
-		java.MarkupInfo(md.Name.Markers, "function has too many statements"),
+		java.MarkupInfo(md.Name.Markers, fmt.Sprintf("This function has %d top-level statements, and the limit is 20. Split it into smaller functions.", count)),
 	))
 }
 

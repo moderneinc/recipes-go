@@ -25,7 +25,7 @@ func TestUseBufferedChannel(t *testing.T) {
 			package main
 
 			func f() {
-				ch := /*~~(unbuffered channel)~~>*/make(chan int)
+				ch := /*~~(This channel has no buffer, so each send blocks until another goroutine receives.)~~>*/make(chan int)
 				_ = ch
 			}
 		`),

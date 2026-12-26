@@ -79,6 +79,6 @@ func (v *createChannelOutsideLoopVisitor) VisitMethodInvocation(mi *java.MethodI
 	}
 
 	return mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "channel creation in loop; consider creating the channel once before the loop"),
+		java.MarkupInfo(mi.Markers, "This makes a new channel on every pass through the loop. Create it once before the loop if the passes can share it."),
 	)
 }

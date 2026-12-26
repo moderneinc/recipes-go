@@ -24,7 +24,7 @@ func TestUseParameterizedSqlQuery(t *testing.T) {
 			package main
 
 			func f(db interface{ Query(string, ...any) }, table string) {
-				/*~~(possible SQL injection via string concatenation)~~>*/db.Query("SELECT * FROM " + table)
+				/*~~(This query is built by joining strings, so any untrusted input in it can change the SQL. Use placeholders and pass the values as arguments.)~~>*/db.Query("SELECT * FROM " + table)
 			}
 		`),
 	)

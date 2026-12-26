@@ -90,17 +90,17 @@ func (v *findUsageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) java.J 
 func packageCallGuidance(name string) string {
 	switch name {
 	case "NewHarvester":
-		return "telemetry.NewHarvester has no single OpenTelemetry counterpart: build an OTLP exporter (go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc) behind a sdkmetric.NewMeterProvider with a PeriodicReader, and register it with otel.SetMeterProvider"
+		return "OpenTelemetry has no single counterpart to `telemetry.NewHarvester`. Build an OTLP exporter with `go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc` and give it to `sdkmetric.NewMeterProvider` through a `PeriodicReader`. Then register the provider with `otel.SetMeterProvider`."
 	case "ConfigAPIKey":
-		return "telemetry.ConfigAPIKey becomes the `api-key` entry of otlpmetricgrpc.WithHeaders on the exporter"
+		return "The API key becomes the `api-key` header, which you set with `otlpmetricgrpc.WithHeaders` on the exporter."
 	case "ConfigMetricsURLOverride", "ConfigSpansURLOverride", "ConfigEventsURLOverride", "ConfigLogsURLOverride":
-		return "a telemetry URL override becomes otlpmetricgrpc.WithEndpoint (otlp.nr-data.net:4317 for New Relic's OTLP ingest)"
+		return "Set the endpoint with `otlpmetricgrpc.WithEndpoint` instead. New Relic takes OTLP data at `otlp.nr-data.net:4317`."
 	case "ConfigCommonAttributes":
-		return "telemetry.ConfigCommonAttributes becomes a resource.WithAttributes(...) passed to sdkmetric.WithResource"
+		return "In OpenTelemetry, common attributes belong to the resource. Build it with `resource.WithAttributes(...)` and pass it to `sdkmetric.WithResource`."
 	case "ConfigHarvestPeriod":
-		return "telemetry.ConfigHarvestPeriod becomes sdkmetric.WithInterval on the PeriodicReader"
+		return "Set this interval with `sdkmetric.WithInterval` on the `PeriodicReader` instead."
 	case "ConfigBasicErrorLogger", "ConfigBasicDebugLogger", "ConfigBasicAuditLogger":
-		return "a telemetry logger option becomes otel.SetErrorHandler, which OpenTelemetry uses for the same diagnostics"
+		return "OpenTelemetry sends these diagnostics to the handler set with `otel.SetErrorHandler`. Use that instead of this logger option."
 	}
 	return ""
 }
@@ -121,23 +121,23 @@ func harvesterCallGuidance(mi *java.MethodInvocation, telemetryPkg string) strin
 	case "RecordMetric":
 		switch kind {
 		case "Count":
-			return "telemetry.Count becomes a metric.Float64Counter; MigrateNewRelicMetricRecording rewrites this call where its attributes and context allow"
+			return "`telemetry.Count` becomes a `metric.Float64Counter`. The `MigrateNewRelicMetricRecording` recipe rewrites this call if its attributes and context allow it."
 		case "Gauge":
-			return "telemetry.Gauge becomes a metric.Float64Gauge; MigrateNewRelicMetricRecording rewrites this call where its attributes and context allow"
+			return "`telemetry.Gauge` becomes a `metric.Float64Gauge`. The `MigrateNewRelicMetricRecording` recipe rewrites this call if its attributes and context allow it."
 		case "Summary":
-			return "telemetry.Summary carries a pre-aggregated count, sum, min and max, which no OpenTelemetry instrument accepts; record the observations into a metric.Float64Histogram instead of the aggregate"
+			return "`telemetry.Summary` holds a count, sum, min and max that are already aggregated, and no OpenTelemetry instrument accepts that. Record each observation in a `metric.Float64Histogram` instead."
 		}
-		return "RecordMetric becomes a recording on an OpenTelemetry instrument taken from a metric.Meter"
+		return "Get an OpenTelemetry instrument from a `metric.Meter` and record on that instead of calling `RecordMetric`."
 	case "RecordSpan":
-		return "telemetry.Span is recorded after the fact with an explicit ID, ParentID and Duration, where an OpenTelemetry span brackets the work: replace with tracer.Start(ctx, name) and span.End(), letting the SDK derive the ids and duration from the context"
+		return "This records a span after the work is done, with an explicit `ID`, `ParentID` and `Duration`. In OpenTelemetry, call `tracer.Start(ctx, name)` before the work and `span.End()` after it. The SDK derives the IDs and the duration."
 	case "RecordEvent":
-		return "telemetry.Event has no OpenTelemetry metric or trace counterpart; emit it as a log record with go.opentelemetry.io/otel/log, or as a span event via span.AddEvent"
+		return "No OpenTelemetry metric or trace matches `telemetry.Event`. Emit it as a log record with `go.opentelemetry.io/otel/log`, or as a span event with `span.AddEvent`."
 	case "RecordLog":
-		return "telemetry.Log becomes a log.Record emitted through go.opentelemetry.io/otel/log"
+		return "`telemetry.Log` becomes a `log.Record`, which you emit through `go.opentelemetry.io/otel/log`."
 	case "HarvestNow":
-		return "HarvestNow becomes ForceFlush on the sdkmetric.MeterProvider"
+		return "Call `ForceFlush` on the `sdkmetric.MeterProvider` instead of `HarvestNow`."
 	case "MetricAggregator":
-		return "the telemetry MetricAggregator has no counterpart: OpenTelemetry instruments aggregate on their own, so replace ag.Count(name, attrs).Increment() with a Float64Counter.Add and ag.Gauge(name, attrs).Value(v) with a Float64Gauge.Record"
+		return "OpenTelemetry instruments aggregate on their own, so `MetricAggregator` has no counterpart. Replace `ag.Count(name, attrs).Increment()` with `Float64Counter.Add`, and `ag.Gauge(name, attrs).Value(v)` with `Float64Gauge.Record`."
 	}
 	return ""
 }
@@ -146,27 +146,27 @@ func harvesterCallGuidance(mi *java.MethodInvocation, telemetryPkg string) strin
 func typeGuidance(name string) string {
 	switch name {
 	case "Harvester":
-		return "a *telemetry.Harvester is a provider, an exporter and a batcher at once; hold a metric.Meter (and a trace.Tracer where spans are recorded) instead, with the sdkmetric.MeterProvider owned by the process"
+		return "A `telemetry.Harvester` is a provider, an exporter and a batcher in one. Hold a `metric.Meter` here instead, and a `trace.Tracer` if this code records spans. The process should own the `sdkmetric.MeterProvider`."
 	case "Config":
-		return "telemetry.Config becomes the sdkmetric.MeterProvider and exporter options"
+		return "The settings in `telemetry.Config` move to the options of the `sdkmetric.MeterProvider` and the exporter."
 	case "Metric":
-		return "the telemetry.Metric interface has no counterpart: an OpenTelemetry measurement is made through a typed instrument rather than a value passed to a recorder"
+		return "OpenTelemetry has no counterpart to the `telemetry.Metric` interface. You make each measurement through a typed instrument instead of passing a value to a recorder."
 	case "MetricAggregator", "AggregatedCount", "AggregatedGauge", "AggregatedSummary":
-		return "the telemetry aggregator types have no counterpart: OpenTelemetry instruments aggregate on their own"
+		return "OpenTelemetry has no counterpart to the telemetry aggregator types, because its instruments aggregate on their own."
 	case "Count":
-		return "telemetry.Count becomes a metric.Float64Counter"
+		return "Use a `metric.Float64Counter` instead of `telemetry.Count`."
 	case "Gauge":
-		return "telemetry.Gauge becomes a metric.Float64Gauge"
+		return "Use a `metric.Float64Gauge` instead of `telemetry.Gauge`."
 	case "Summary":
-		return "telemetry.Summary becomes a metric.Float64Histogram, recording each observation rather than the aggregate"
+		return "Use a `metric.Float64Histogram` instead of `telemetry.Summary`. Record each observation in it, not the aggregate."
 	case "Span":
-		return "telemetry.Span becomes a span started with tracer.Start and finished with span.End"
+		return "An OpenTelemetry span replaces `telemetry.Span`. Start it with `tracer.Start` and finish it with `span.End`."
 	case "Event":
-		return "telemetry.Event has no counterpart; emit it as a log record or a span event"
+		return "OpenTelemetry has no counterpart to `telemetry.Event`. Emit a log record or a span event instead."
 	case "Log":
-		return "telemetry.Log becomes a log.Record emitted through go.opentelemetry.io/otel/log"
+		return "`telemetry.Log` becomes a `log.Record`, which you emit through `go.opentelemetry.io/otel/log`."
 	case "RequestFactory", "ClientOption":
-		return "the telemetry request factories build New Relic ingest payloads directly; the OTLP exporter replaces them entirely"
+		return "The telemetry request factories build New Relic ingest payloads directly. The OTLP exporter replaces them entirely."
 	}
 	return ""
 }

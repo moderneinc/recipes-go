@@ -50,5 +50,5 @@ func (v *avoidTimeSleepVisitor) VisitMethodInvocation(mi *java.MethodInvocation,
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "consider using tickers, timers, or context-based synchronization"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "`time.Sleep` waits for a fixed time and can't be canceled. Use a ticker, a timer or a context instead."))
 }

@@ -72,7 +72,7 @@ func (v *useErrorsIsOverStringComparisonVisitor) VisitBinary(bin *java.Binary, p
 	}
 
 	return bin.WithMarkers(
-		java.MarkupWarn(bin.Markers, "comparing error string is fragile; use errors.Is or errors.As"),
+		java.MarkupWarn(bin.Markers, "This check breaks when the wording of the error changes. Use `errors.Is` or `errors.As` instead."),
 	)
 }
 

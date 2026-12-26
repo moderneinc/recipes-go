@@ -33,7 +33,7 @@ func TestAvoidFallthroughMarked(t *testing.T) {
 				switch x {
 				case 1:
 					println("one")
-					/*~~(fallthrough continues into the next case; merge or duplicate the cases instead)~~>*/fallthrough
+					/*~~(`+"`fallthrough`"+` carries on into the next case, which is easy to miss. Merge the two cases or repeat the code instead.)~~>*/fallthrough
 				case 2:
 					println("two")
 				}

@@ -64,7 +64,7 @@ func (v *checkTemplateExecuteErrorVisitor) VisitBlock(block *java.Block, p any) 
 
 		if !v.returnsError {
 			// Can't auto-wrap: leave a markup hint.
-			mi = mi.WithMarkers(java.MarkupInfo(mi.Markers, "ensure template execute error is checked"))
+			mi = mi.WithMarkers(java.MarkupInfo(mi.Markers, "The error from this call is dropped, so a template that fails goes unnoticed. Check it here, because this function can't return it."))
 			newStmts = append(newStmts, java.RightPadded[java.Statement]{
 				Element: mi, After: rp.After, Markers: rp.Markers,
 			})

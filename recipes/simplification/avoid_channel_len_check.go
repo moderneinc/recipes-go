@@ -54,7 +54,7 @@ func (v *findChannelLenCheckVisitor) VisitBinary(bin *java.Binary, p any) java.J
 
 	if v.isChannelLenCall(bin.Left) || v.isChannelLenCall(bin.Right) {
 		bin = bin.WithMarkers(
-			java.MarkupWarn(bin.Markers, "channel length check is racy; the value can change between check and send/receive"),
+			java.MarkupWarn(bin.Markers, "Another goroutine can change the channel's length between this check and the next send or receive, so the answer may already be wrong."),
 		)
 	}
 

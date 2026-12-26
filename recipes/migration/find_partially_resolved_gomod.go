@@ -5,7 +5,6 @@
 package migration
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/preconditions"
@@ -101,13 +100,16 @@ func (v *findPartiallyResolvedGoModVisitor) VisitGoMod(gm *golang.GoMod, p any) 
 }
 
 // unresolvedSearchResult is the search-result text for a go.mod that did not
-// fully resolve, naming the status so a search view distinguishes the two ways
+// fully resolve, worded per status so a search view distinguishes the two ways
 // resolution stops short.
 func unresolvedSearchResult(status golang.GoResolutionStatus) string {
-	if status == "" {
-		return "go.mod not fully resolved offline; go mod tidy add/remove skipped"
+	switch status {
+	case golang.GoResolutionGoSumOnly:
+		return "The Go toolchain couldn't resolve this module, so its dependencies come from `go.sum` alone. The `GoModTidy` recipe didn't add or remove any requirements."
+	case golang.GoResolutionIncomplete:
+		return "Some imports in this module don't match any known module, so the `GoModTidy` recipe didn't add or remove any requirements."
 	}
-	return fmt.Sprintf("go.mod not fully resolved offline (%s); go mod tidy add/remove skipped", status)
+	return "The dependencies of this module weren't fully resolved, so the `GoModTidy` recipe didn't add or remove any requirements."
 }
 
 // markModuleDirective returns gm with a search result attached to its `module`

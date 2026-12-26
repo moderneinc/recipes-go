@@ -46,5 +46,5 @@ func (v *auditJsonNumberVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) j
 		return fa
 	}
 
-	return fa.WithMarkers(java.MarkupInfo(fa.Markers, "json.Number should be used carefully"))
+	return fa.WithMarkers(java.MarkupInfo(fa.Markers, "`json.Number` keeps the number as text, so converting it can fail or lose precision. Handle the error from each conversion."))
 }

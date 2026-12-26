@@ -54,12 +54,12 @@ func (v *avoidGlobalVariableVisitor) VisitCompilationUnit(cu *golang.Compilation
 		case *java.VariableDeclarations:
 			// Single declaration: `var x = 1`.
 			if isVarDecl(decl) {
-				marked = decl.WithMarkers(java.MarkupInfo(decl.Markers, "avoid global variable"))
+				marked = decl.WithMarkers(java.MarkupInfo(decl.Markers, "Any code in this package can change this variable, which makes the code harder to test and reason about."))
 			}
 		case *golang.DeclarationBlock:
 			// Grouped declaration: `var ( ... )`.
 			if decl.Kind == golang.DeclVar {
-				marked = decl.WithMarkers(java.MarkupInfo(decl.Markers, "avoid global variable"))
+				marked = decl.WithMarkers(java.MarkupInfo(decl.Markers, "Any code in this package can change these variables, which makes the code harder to test and reason about."))
 			}
 		}
 		if marked != nil && marked != stmt.Element {

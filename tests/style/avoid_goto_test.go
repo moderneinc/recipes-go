@@ -26,7 +26,7 @@ func TestAvoidGoto(t *testing.T) {
 			package main
 
 			func f() {
-				/*~~(consider restructuring to avoid goto)~~>*/goto done
+				/*~~(`+"`goto`"+` makes the control flow hard to follow. Use a loop, a condition or a separate function instead.)~~>*/goto done
 			done:
 				println("done")
 			}

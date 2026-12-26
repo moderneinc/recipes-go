@@ -50,6 +50,6 @@ func (v *checkContextErrorVisitor) VisitMethodInvocation(mi *java.MethodInvocati
 	}
 
 	return mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "ctx.Err() found; inspect the context error"),
+		java.MarkupInfo(mi.Markers, "The context may have been canceled or run out of time. Compare this with `context.Canceled` and `context.DeadlineExceeded` to tell which."),
 	)
 }

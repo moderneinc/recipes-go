@@ -71,6 +71,6 @@ func (v *avoidFmtInLoopVisitor) VisitMethodInvocation(mi *java.MethodInvocation,
 	}
 
 	return mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "fmt formatting in loop; allocates on every call, prefer strconv or direct string operations"),
+		java.MarkupInfo(mi.Markers, "`fmt."+name+"` allocates each time around the loop. If that matters here, use `strconv` or plain string operations."),
 	)
 }

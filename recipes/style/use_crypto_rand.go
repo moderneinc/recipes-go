@@ -72,5 +72,5 @@ func (v *useCryptoRandVisitor) VisitMethodInvocation(mi *java.MethodInvocation, 
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "consider using crypto/rand for security-sensitive randomness"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "Values from `math/rand` can be predicted. Use `crypto/rand` for tokens, keys and anything else that has to stay secret."))
 }

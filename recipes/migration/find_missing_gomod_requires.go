@@ -106,7 +106,7 @@ func (v *findMissingGoModRequiresVisitor) VisitCompilationUnit(cu *golang.Compil
 	for i, rp := range elements {
 		if isMissingRequire(rp.Element.Path(), &coverage) {
 			if marked := rp.Element.WithMarkers(
-				java.FoundSearchResult(rp.Element.Markers, "missing go.mod requirement"),
+				java.FoundSearchResult(rp.Element.Markers, "No `require` in `go.mod` covers this import. Run `go mod tidy` to add it."),
 			); marked != rp.Element {
 				rp.Element = marked
 				changed = true

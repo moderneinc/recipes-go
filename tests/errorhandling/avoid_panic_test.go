@@ -24,7 +24,7 @@ func TestAvoidPanicSimple(t *testing.T) {
 			package main
 
 			func main() {
-				/*~~(panic call found; consider returning an error instead)~~>*/panic("oops")
+				/*~~(A panic that nothing recovers crashes the whole program. Return an error so the caller can handle it.)~~>*/panic("oops")
 			}
 		`),
 	)
@@ -63,7 +63,7 @@ func TestAvoidPanicWithVariable(t *testing.T) {
 			func main() {
 				err := recover()
 				if err != nil {
-					/*~~(panic call found; consider returning an error instead)~~>*/panic(err)
+					/*~~(A panic that nothing recovers crashes the whole program. Return an error so the caller can handle it.)~~>*/panic(err)
 				}
 			}
 		`),

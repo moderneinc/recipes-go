@@ -5,6 +5,8 @@
 package style
 
 import (
+	"fmt"
+
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
@@ -51,5 +53,5 @@ func (v *simplifyComplexSwitchVisitor) VisitSwitch(sw *java.Switch, p any) java.
 		return sw
 	}
 
-	return sw.WithMarkers(java.MarkupInfo(sw.Markers, "switch has too many cases; consider using a map or strategy pattern"))
+	return sw.WithMarkers(java.MarkupInfo(sw.Markers, fmt.Sprintf("This `switch` has %d branches, and the limit is 10. A map or the strategy pattern may be easier to read.", count)))
 }

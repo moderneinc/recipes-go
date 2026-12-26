@@ -72,6 +72,6 @@ func (v *useNamedConstantVisitor) VisitLiteral(lit *java.Literal, p any) java.J 
 	}
 
 	return lit.WithMarkers(
-		java.MarkupInfo(lit.Markers, "magic number; consider using a named constant"),
+		java.MarkupInfo(lit.Markers, "Nothing here says what this number means. Put it in a named constant."),
 	)
 }

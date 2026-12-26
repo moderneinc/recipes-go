@@ -29,7 +29,7 @@ func TestAuditJsonRawMessage(t *testing.T) {
 			import "encoding/json"
 
 			func f() {
-				var raw /*~~(json.RawMessage defers parsing; review for correctness)~~>*/json.RawMessage
+				var raw /*~~(`+"`json.RawMessage`"+` puts off decoding, so a value of the wrong type isn't caught until it is unmarshaled later.)~~>*/json.RawMessage
 				_ = raw
 			}
 		`),

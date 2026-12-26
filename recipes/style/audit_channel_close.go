@@ -42,5 +42,5 @@ func (v *auditChannelCloseVisitor) VisitMethodInvocation(mi *java.MethodInvocati
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "ensure channel is only closed by the sender"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "Only the sender should close a channel, and only once. Closing it a second time panics."))
 }

@@ -28,7 +28,7 @@ func TestCheckContextError(t *testing.T) {
 			import "context"
 
 			func f(ctx context.Context) error {
-				return /*~~(ctx.Err() found; inspect the context error)~~>*/ctx.Err()
+				return /*~~(The context may have been canceled or run out of time. Compare this with `+"`context.Canceled`"+` and `+"`context.DeadlineExceeded`"+` to tell which.)~~>*/ctx.Err()
 			}
 		`),
 	)

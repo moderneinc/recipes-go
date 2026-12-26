@@ -45,7 +45,7 @@ func TestFindMissingGoModRequiresFlagsUncoveredImport(t *testing.T) {
 					"fmt"
 
 					"github.com/foo/bar"
-					/*~~(missing go.mod requirement)~~>*/"github.com/baz/qux"
+					/*~~(No `+"`require`"+` in `+"`go.mod`"+` covers this import. Run `+"`go mod tidy`"+` to add it.)~~>*/"github.com/baz/qux"
 				)
 
 				func main() {

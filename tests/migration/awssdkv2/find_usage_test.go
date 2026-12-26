@@ -49,22 +49,22 @@ func TestFindReportsUnmigratableConstructs(t *testing.T) {
 			import (
 				"context"
 
-				/*~~(awserr was replaced by smithy's typed errors: an assertion to awserr.Error becomes errors.As against smithy.APIError)~~>*/"github.com/aws/aws-sdk-go/aws/awserr"
-				/*~~(the v1 session is gone: load a config with github.com/aws/aws-sdk-go-v2/config.LoadDefaultConfig(ctx) and build clients from it)~~>*/"github.com/aws/aws-sdk-go/aws/session"
-				/*~~(migrates to github.com/aws/aws-sdk-go-v2/service/s3)~~>*/"github.com/aws/aws-sdk-go/service/s3"
+				/*~~(v2 uses smithy's typed errors instead of `+"`awserr`"+`. Replace an assertion to `+"`awserr.Error`"+` with `+"`errors.As`"+` and a `+"`smithy.APIError`"+`.)~~>*/"github.com/aws/aws-sdk-go/aws/awserr"
+				/*~~(v2 has no session. Load a config with `+"`github.com/aws/aws-sdk-go-v2/config.LoadDefaultConfig(ctx)`"+` and build the clients from it.)~~>*/"github.com/aws/aws-sdk-go/aws/session"
+				/*~~(This import becomes `+"`github.com/aws/aws-sdk-go-v2/service/s3`"+` in v2.)~~>*/"github.com/aws/aws-sdk-go/service/s3"
 			)
 
 			func list(ctx context.Context) error {
-				sess, err := /*~~(build a config instead: config.LoadDefaultConfig(ctx, config.WithRegion(region)), then pass it to each client's NewFromConfig)~~>*/session.NewSession()
+				sess, err := /*~~(In v2, a config replaces the session. Load one with `+"`config.LoadDefaultConfig(ctx, config.WithRegion(region))`"+` and pass it to each client's `+"`NewFromConfig`"+`.)~~>*/session.NewSession()
 				if err != nil {
 					return err
 				}
-				svc := /*~~(a v2 client is built from a config: New(sess) became NewFromConfig(cfg))~~>*/s3.New(sess)
-				if err := /*~~(ListObjectsPages became a paginator: build one with NewListObjectsPaginator(client, params) and loop while HasMorePages())~~>*/svc.ListObjectsPages(&s3.ListObjectsInput{}, nil); err != nil {
+				svc := /*~~(v2 builds a client from a config, not a session. Replace `+"`New(sess)`"+` with `+"`NewFromConfig(cfg)`"+`.)~~>*/s3.New(sess)
+				if err := /*~~(v2 has a paginator instead of `+"`ListObjectsPages`"+`. Create one with `+"`NewListObjectsPaginator(client, params)`"+` and loop while `+"`HasMorePages()`"+` is true.)~~>*/svc.ListObjectsPages(&s3.ListObjectsInput{}, nil); err != nil {
 					var aerr awserr.Error
 					return aerr
 				}
-				return /*~~(WaitUntilBucketExists became a waiter type: build one with BucketExistsWaiter and call Wait(ctx, params, maxWait))~~>*/svc.WaitUntilBucketExists(&s3.HeadBucketInput{})
+				return /*~~(In v2, waiters are types. Create a `+"`BucketExistsWaiter`"+` and call `+"`Wait(ctx, params, maxWait)`"+` on it instead of `+"`WaitUntilBucketExists`"+`.)~~>*/svc.WaitUntilBucketExists(&s3.HeadBucketInput{})
 			}
 		`),
 	)
@@ -100,10 +100,10 @@ func TestFindReportsRelocatedSubpackages(t *testing.T) {
 			package main
 
 			import (
-				/*~~(migrates to a port of this package generated under internal/awscompat/dynamodbattribute, which stores and reads items as v1 did; v2's attributevalue ignores json struct tags and stores empty values as themselves where v1 stored NULL. A type implementing its Marshaler or Unmarshaler holds the package on v1)~~>*/_ "github.com/aws/aws-sdk-go/service/dynamodb/dynamodbattribute"
-				/*~~(migrates to github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression)~~>*/_ "github.com/aws/aws-sdk-go/service/dynamodb/expression"
-				/*~~(migrates to github.com/aws/aws-sdk-go-v2/feature/rds/auth)~~>*/_ "github.com/aws/aws-sdk-go/service/rds/rdsutils"
-				/*~~(s3crypto has no v2 package: move to github.com/aws/amazon-s3-encryption-client-go/v3, whose default policy reads and writes the format v1's V2 client did, and set EnableLegacyUnauthenticatedModes to read objects v1's original client wrote; move on to v4's key-committing format only once every reader of the bucket is on v3)~~>*/_ "github.com/aws/aws-sdk-go/service/s3/s3crypto"
+				/*~~(This import moves to a port of the package generated under `+"`internal/awscompat/dynamodbattribute`"+`, which stores and reads items as v1 did. v2's own `+"`attributevalue`"+` ignores `+"`json`"+` struct tags and stores empty values as they are, where v1 stored `+"`NULL`"+`. If a type implements v1's `+"`Marshaler`"+` or `+"`Unmarshaler`"+`, the package that declares the type stays on v1.)~~>*/_ "github.com/aws/aws-sdk-go/service/dynamodb/dynamodbattribute"
+				/*~~(This import becomes `+"`github.com/aws/aws-sdk-go-v2/feature/dynamodb/expression`"+` in v2.)~~>*/_ "github.com/aws/aws-sdk-go/service/dynamodb/expression"
+				/*~~(This import becomes `+"`github.com/aws/aws-sdk-go-v2/feature/rds/auth`"+` in v2.)~~>*/_ "github.com/aws/aws-sdk-go/service/rds/rdsutils"
+				/*~~(`+"`s3crypto`"+` has no v2 package. Move to `+"`github.com/aws/amazon-s3-encryption-client-go/v3`"+`, whose default policy reads and writes the same format as v1's V2 client. Set `+"`EnableLegacyUnauthenticatedModes`"+` to read objects that v1's original client wrote. Move on to v4's key-committing format only once every reader of the bucket is on v3.)~~>*/_ "github.com/aws/aws-sdk-go/service/s3/s3crypto"
 			)
 		`),
 	)
@@ -128,12 +128,12 @@ func TestFindReportsRdsConnectionStringBuilder(t *testing.T) {
 			package main
 
 			import (
-				/*~~(migrates to github.com/aws/aws-sdk-go-v2/credentials)~~>*/"github.com/aws/aws-sdk-go/aws/credentials"
-				/*~~(migrates to github.com/aws/aws-sdk-go-v2/feature/rds/auth)~~>*/"github.com/aws/aws-sdk-go/service/rds/rdsutils"
+				/*~~(This import becomes `+"`github.com/aws/aws-sdk-go-v2/credentials`"+` in v2.)~~>*/"github.com/aws/aws-sdk-go/aws/credentials"
+				/*~~(This import becomes `+"`github.com/aws/aws-sdk-go-v2/feature/rds/auth`"+` in v2.)~~>*/"github.com/aws/aws-sdk-go/service/rds/rdsutils"
 			)
 
 			func dsn(creds *credentials.Credentials) (string, error) {
-				return /*~~(rdsutils.NewConnectionStringBuilder has no v2 counterpart: build the DSN by hand, with the token from github.com/aws/aws-sdk-go-v2/feature/rds/auth.BuildAuthToken as the password and the tls and allowCleartextPasswords parameters v1's builder set)~~>*/rdsutils.NewConnectionStringBuilder("db:3306", "us-east-1", "app", "orders", creds).Build()
+				return /*~~(v2 has no `+"`rdsutils.NewConnectionStringBuilder`"+`. Build the DSN by hand, with the token from `+"`github.com/aws/aws-sdk-go-v2/feature/rds/auth.BuildAuthToken`"+` as the password. Set the `+"`tls`"+` and `+"`allowCleartextPasswords`"+` parameters too, as v1's builder did.)~~>*/rdsutils.NewConnectionStringBuilder("db:3306", "us-east-1", "app", "orders", creds).Build()
 			}
 		`),
 	)

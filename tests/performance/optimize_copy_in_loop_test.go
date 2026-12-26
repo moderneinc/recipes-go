@@ -31,7 +31,7 @@ func TestFindCopyInForLoop(t *testing.T) {
 				dst := make([]byte, 10)
 				src := []byte("hello")
 				for i := 0; i < 10; i++ {
-					/*~~(copy in loop; consider reusing buffer outside loop)~~>*/copy(dst, src)
+					/*~~(This copies data on every pass through the loop. One buffer declared before the loop may be enough.)~~>*/copy(dst, src)
 				}
 			}
 		`),

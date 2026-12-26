@@ -47,7 +47,7 @@ func TestKeepFunctionsShort(t *testing.T) {
 		`, `
 			package main
 
-			func /*~~(function has too many statements)~~>*/f() {
+			func /*~~(This function has 25 top-level statements, and the limit is 20. Split it into smaller functions.)~~>*/f() {
 				x := 1
 				x = x + 1
 				x = x + 1

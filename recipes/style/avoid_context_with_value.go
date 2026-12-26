@@ -50,5 +50,5 @@ func (v *avoidContextWithValueVisitor) VisitMethodInvocation(mi *java.MethodInvo
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "context.WithValue() call; consider passing dependencies explicitly"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "A value stored in the context hides what a function depends on, and the compiler can't check its type. Pass dependencies as parameters."))
 }
