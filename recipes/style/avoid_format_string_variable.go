@@ -54,20 +54,21 @@ func (v *avoidFormatStringVariableVisitor) VisitMethodInvocation(mi *java.Method
 		return mi
 	}
 
+	formatIndex := 0
 	switch mi.Name.Name {
-	case "Sprintf", "Errorf", "Printf", "Fprintf":
+	case "Sprintf", "Errorf", "Printf":
+	case "Fprintf":
+		// The writer comes before the format string.
+		formatIndex = 1
 	default:
 		return mi
 	}
 
-	// Must have at least one argument (the format string)
-	if len(mi.Arguments.Elements) == 0 {
+	if len(mi.Arguments.Elements) <= formatIndex {
 		return mi
 	}
 
-	// The first argument must NOT be a string literal
-	firstArg := mi.Arguments.Elements[0].Element
-	if _, isLiteral := firstArg.(*java.Literal); isLiteral {
+	if _, isLiteral := mi.Arguments.Elements[formatIndex].Element.(*java.Literal); isLiteral {
 		return mi
 	}
 

@@ -6,19 +6,27 @@ package style
 
 import (
 	"github.com/google/uuid"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
+var templateExecuteMatchers = []*matcher.MethodMatcher{
+	matcher.NewMethodMatcher("html/template.Template Execute(..)"),
+	matcher.NewMethodMatcher("html/template.Template ExecuteTemplate(..)"),
+	matcher.NewMethodMatcher("text/template.Template Execute(..)"),
+	matcher.NewMethodMatcher("text/template.Template ExecuteTemplate(..)"),
+}
+
 // CheckTemplateExecuteError wraps bare calls to `template.Execute` and
 // `template.ExecuteTemplate` in an if-init error check:
 //
 //	if err := tmpl.Execute(w, data); err != nil { return err }
 //
-// When the enclosing function does not return error the call is marked
-// with MarkupInfo instead.
+// When the enclosing function returns anything other than a single error, the
+// call is marked with MarkupInfo instead.
 type CheckTemplateExecuteError struct {
 	recipe.Base
 }
@@ -64,9 +72,12 @@ func (v *checkTemplateExecuteErrorVisitor) VisitBlock(block *java.Block, p any) 
 
 		if !v.returnsError {
 			// Can't auto-wrap: leave a markup hint.
-			mi = mi.WithMarkers(java.MarkupInfo(mi.Markers, "The error from this call is dropped, so a template that fails goes unnoticed. Check it here, because this function can't return it."))
+			marked := mi.WithMarkers(java.MarkupInfo(mi.Markers, "The error from this call is dropped, so a template that fails goes unnoticed. Check it, then return it or log it."))
+			if marked != mi {
+				changed = true
+			}
 			newStmts = append(newStmts, java.RightPadded[java.Statement]{
-				Element: mi, After: rp.After, Markers: rp.Markers,
+				Element: marked, After: rp.After, Markers: rp.Markers,
 			})
 			continue
 		}
@@ -84,12 +95,15 @@ func (v *checkTemplateExecuteErrorVisitor) VisitBlock(block *java.Block, p any) 
 	return block.WithStatements(newStmts)
 }
 
-// isTemplateExecuteCall returns true if mi is *.Execute(...) or *.ExecuteTemplate(...).
+// Reports whether mi executes an html/template or text/template template. Other
+// types have an Execute too, and it may not return a single error.
 func isTemplateExecuteCall(mi *java.MethodInvocation) bool {
-	if mi.Select == nil {
-		return false
+	for _, m := range templateExecuteMatchers {
+		if m.Matches(mi) {
+			return true
+		}
 	}
-	return mi.Name.Name == "Execute" || mi.Name.Name == "ExecuteTemplate"
+	return false
 }
 
 // Reports whether md returns a single error result, the only case where the

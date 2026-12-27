@@ -48,3 +48,50 @@ func TestAvoidFormatStringVariableNoChangeLiteral(t *testing.T) {
 		`),
 	)
 }
+
+func TestAvoidFormatStringVariableNoChangeFprintfLiteral(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&style.AvoidFormatStringVariable{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			import (
+				"fmt"
+				"io"
+			)
+
+			func f(w io.Writer, name string) {
+				fmt.Fprintf(w, "hello %s", name)
+			}
+		`),
+	)
+}
+
+func TestAvoidFormatStringVariableFprintf(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&style.AvoidFormatStringVariable{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			import (
+				"fmt"
+				"io"
+			)
+
+			func f(w io.Writer, userInput string) {
+				fmt.Fprintf(w, userInput)
+			}
+		`, `
+			package main
+
+			import (
+				"fmt"
+				"io"
+			)
+
+			func f(w io.Writer, userInput string) {
+				/*~~(This format string isn't a literal. If it contains user input, any `+"`%`"+` in that input is read as a formatting directive. Pass the input as an argument to `+"`%s`"+` instead.)~~>*/fmt.Fprintf(w, userInput)
+			}
+		`),
+	)
+}

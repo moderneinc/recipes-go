@@ -244,17 +244,27 @@ Compare two attributed types with `IsSameGoType` rather than their names: the na
 For search-only recipes, use the appropriate severity:
 
 ```go
-// Warnings — definite issues (SQL injection, panic, unreachable code)
+// Warnings for definite issues (SQL injection, panic, unreachable code)
 node = node.WithMarkers(java.MarkupWarn(node.Markers, "message"))
 
-// Info — suggestions/awareness (consider X, ensure Y)
+// Info for suggestions
 node = node.WithMarkers(java.MarkupInfo(node.Markers, "message"))
 
-// Error — critical issues
+// Errors for critical issues
 node = node.WithMarkers(java.MarkupError(node.Markers, "message"))
 ```
 
-**Never use `java.FoundSearchResult` for new recipes** — use `MarkupWarn` or `MarkupInfo` instead.
+**Never use `java.FoundSearchResult` for new recipes.** Use `MarkupWarn` or `MarkupInfo` instead.
+
+The message is shown to people beside the matched code, and is rendered as Markdown. Write plain sentences that say what was found, why it matters and what to do, with code in backticks. Don't join clauses with a dash or a semicolon, and don't start with a label or a rule id:
+
+```go
+// Yes
+"Values from `math/rand` can be predicted. Use `crypto/rand` for tokens, keys and anything else that has to stay secret."
+
+// No
+"insecure randomness — consider crypto/rand"
+```
 
 ## Scanning Recipes
 
@@ -495,7 +505,7 @@ func (v *myVisitor) VisitForEachLoop(forEach *java.ForEachLoop, p any) java.J {
 func (v *myVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
     mi = v.GoVisitor.VisitMethodInvocation(mi, p).(*java.MethodInvocation)
     if v.insideLoop > 0 && someCondition(mi) {
-        mi = mi.WithMarkers(java.MarkupWarn(mi.Markers, "found in loop"))
+        mi = mi.WithMarkers(java.MarkupWarn(mi.Markers, "This runs on every pass through the loop. Move it out of the loop."))
     }
     return mi
 }
