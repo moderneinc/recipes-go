@@ -14,7 +14,7 @@ import (
 func TestFindMapRangeClear(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&style.FindMapRangeClear{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.21\n"), test.Golang(`
 			package main
 
 			func f() {
@@ -30,14 +30,14 @@ func TestFindMapRangeClear(t *testing.T) {
 				m := map[string]int{"a": 1}
 				clear(m)
 			}
-		`),
+		`)),
 	)
 }
 
 func TestFindMapRangeClearNoChangeRegularRange(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&style.FindMapRangeClear{})
 	spec.RewriteRun(t,
-		test.Golang(`
+		test.GoProject("app", test.GoMod("module example.com/app\n\ngo 1.21\n"), test.Golang(`
 			package main
 
 			func f() {
@@ -46,6 +46,6 @@ func TestFindMapRangeClearNoChangeRegularRange(t *testing.T) {
 					println(k, v)
 				}
 			}
-		`),
+		`)),
 	)
 }
