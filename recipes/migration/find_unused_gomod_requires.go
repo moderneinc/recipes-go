@@ -107,5 +107,5 @@ func markUnusedBlockEntries(b *golang.GoModBlock, imported map[string]bool) *gol
 }
 
 func markUnused(d *golang.GoModDirective) *golang.GoModDirective {
-	return d.WithMarkers(java.FoundSearchResult(d.Markers, "unused go.mod requirement"))
+	return d.WithMarkers(java.FoundSearchResult(d.Markers, "No package in this module imports this requirement directly. `go mod tidy` would remove it or mark it `// indirect`."))
 }

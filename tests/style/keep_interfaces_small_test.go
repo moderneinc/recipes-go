@@ -28,7 +28,7 @@ func TestKeepInterfacesSmall(t *testing.T) {
 		`, `
 			package main
 
-			type Large /*~~(interface has too many methods)~~>*/interface {
+			type Large /*~~(This interface has 6 members, and the limit is 5. Split it into smaller interfaces, each with one purpose.)~~>*/interface {
 				A()
 				B()
 				C()

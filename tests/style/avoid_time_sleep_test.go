@@ -28,7 +28,7 @@ func TestAvoidTimeSleep(t *testing.T) {
 			import "time"
 
 			func f() {
-				/*~~(consider using tickers, timers, or context-based synchronization)~~>*/time.Sleep(time.Second)
+				/*~~(`+"`time.Sleep`"+` waits for a fixed time and can't be canceled. Use a ticker, a timer or a context instead.)~~>*/time.Sleep(time.Second)
 			}
 		`),
 	)
@@ -51,7 +51,7 @@ func TestAvoidTimeSleepDuration(t *testing.T) {
 			import "time"
 
 			func f() {
-				/*~~(consider using tickers, timers, or context-based synchronization)~~>*/time.Sleep(100 * time.Millisecond)
+				/*~~(`+"`time.Sleep`"+` waits for a fixed time and can't be canceled. Use a ticker, a timer or a context instead.)~~>*/time.Sleep(100 * time.Millisecond)
 			}
 		`),
 	)

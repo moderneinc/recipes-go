@@ -24,7 +24,7 @@ func TestUseNamedConstant(t *testing.T) {
 			package main
 
 			func f() int {
-				return /*~~(magic number; consider using a named constant)~~>*/42
+				return /*~~(Nothing here says what this number means. Put it in a named constant.)~~>*/42
 			}
 		`),
 	)

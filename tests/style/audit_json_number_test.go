@@ -29,7 +29,7 @@ func TestAuditJsonNumber(t *testing.T) {
 			import "encoding/json"
 
 			func f() {
-				var n /*~~(json.Number should be used carefully)~~>*/json.Number
+				var n /*~~(`+"`json.Number`"+` keeps the number as text, so converting it can fail or lose precision. Handle the error from each conversion.)~~>*/json.Number
 				_ = n
 			}
 		`),

@@ -29,7 +29,7 @@ func TestAuditContextBackground(t *testing.T) {
 			import "context"
 
 			func f() {
-				ctx := /*~~(context.Background() call; consider using a passed context instead)~~>*/context.Background()
+				ctx := /*~~(`+"`context.Background()`"+` starts a new context that ignores the caller's cancellation and deadline. Take a context from the caller if there is one.)~~>*/context.Background()
 				_ = ctx
 			}
 		`),

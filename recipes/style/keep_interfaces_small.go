@@ -5,6 +5,8 @@
 package style
 
 import (
+	"fmt"
+
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
@@ -60,5 +62,5 @@ func (v *keepInterfacesSmallVisitor) VisitInterfaceType(it *golang.InterfaceType
 		return it
 	}
 
-	return it.WithMarkers(java.MarkupInfo(it.Markers, "interface has too many methods"))
+	return it.WithMarkers(java.MarkupInfo(it.Markers, fmt.Sprintf("This interface has %d members, and the limit is 5. Split it into smaller interfaces, each with one purpose.", count)))
 }

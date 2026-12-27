@@ -67,6 +67,6 @@ func (v *limitReturnValuesVisitor) VisitMethodDeclaration(md *java.MethodDeclara
 	}
 
 	return md.WithName(md.Name.WithMarkers(
-		java.MarkupInfo(md.Name.Markers, "function has too many return values"),
+		java.MarkupInfo(md.Name.Markers, "Calls to this function are clumsy because it returns more than 3 values. Return a struct instead."),
 	))
 }

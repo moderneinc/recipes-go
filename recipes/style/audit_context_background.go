@@ -46,5 +46,5 @@ func (v *auditContextBackgroundVisitor) VisitMethodInvocation(mi *java.MethodInv
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "context.Background() call; consider using a passed context instead"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "`context.Background()` starts a new context that ignores the caller's cancellation and deadline. Take a context from the caller if there is one."))
 }

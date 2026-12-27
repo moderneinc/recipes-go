@@ -47,10 +47,10 @@ func TestFindHarvesterConstruction(t *testing.T) {
 
 			import "github.com/newrelic/newrelic-telemetry-sdk-go/telemetry"
 
-			func newHarvester(key, version string) (*/*~~(a *telemetry.Harvester is a provider, an exporter and a batcher at once; hold a metric.Meter (and a trace.Tracer where spans are recorded) instead, with the sdkmetric.MeterProvider owned by the process)~~>*/telemetry.Harvester, error) {
-				return /*~~(telemetry.NewHarvester has no single OpenTelemetry counterpart: build an OTLP exporter (go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc) behind a sdkmetric.NewMeterProvider with a PeriodicReader, and register it with otel.SetMeterProvider)~~>*/telemetry.NewHarvester(
-					/*~~(telemetry.ConfigAPIKey becomes the `+"`api-key`"+` entry of otlpmetricgrpc.WithHeaders on the exporter)~~>*/telemetry.ConfigAPIKey(key),
-					/*~~(telemetry.ConfigCommonAttributes becomes a resource.WithAttributes(...) passed to sdkmetric.WithResource)~~>*/telemetry.ConfigCommonAttributes(map[string]interface{}{
+			func newHarvester(key, version string) (*/*~~(A `+"`telemetry.Harvester`"+` is a provider, an exporter and a batcher in one. Hold a `+"`metric.Meter`"+` here instead, and a `+"`trace.Tracer`"+` if this code records spans. The process should own the `+"`sdkmetric.MeterProvider`"+`.)~~>*/telemetry.Harvester, error) {
+				return /*~~(OpenTelemetry has no single counterpart to `+"`telemetry.NewHarvester`"+`. Build an OTLP exporter with `+"`go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc`"+` and give it to `+"`sdkmetric.NewMeterProvider`"+` through a `+"`PeriodicReader`"+`. Then register the provider with `+"`otel.SetMeterProvider`"+`.)~~>*/telemetry.NewHarvester(
+					/*~~(The API key becomes the `+"`api-key`"+` header, which you set with `+"`otlpmetricgrpc.WithHeaders`"+` on the exporter.)~~>*/telemetry.ConfigAPIKey(key),
+					/*~~(In OpenTelemetry, common attributes belong to the resource. Build it with `+"`resource.WithAttributes(...)`"+` and pass it to `+"`sdkmetric.WithResource`"+`.)~~>*/telemetry.ConfigCommonAttributes(map[string]interface{}{
 						"candebot_version": version,
 					}),
 				)
@@ -83,13 +83,13 @@ func TestFindSpanAndLogRecording(t *testing.T) {
 			import "github.com/newrelic/newrelic-telemetry-sdk-go/telemetry"
 
 			type nrTracer struct {
-				harvester */*~~(a *telemetry.Harvester is a provider, an exporter and a batcher at once; hold a metric.Meter (and a trace.Tracer where spans are recorded) instead, with the sdkmetric.MeterProvider owned by the process)~~>*/telemetry.Harvester
+				harvester */*~~(A `+"`telemetry.Harvester`"+` is a provider, an exporter and a batcher in one. Hold a `+"`metric.Meter`"+` here instead, and a `+"`trace.Tracer`"+` if this code records spans. The process should own the `+"`sdkmetric.MeterProvider`"+`.)~~>*/telemetry.Harvester
 			}
 
-			func (n *nrTracer) emit(span /*~~(telemetry.Span becomes a span started with tracer.Start and finished with span.End)~~>*/telemetry.Span, message string) {
-				_ = /*~~(telemetry.Span is recorded after the fact with an explicit ID, ParentID and Duration, where an OpenTelemetry span brackets the work: replace with tracer.Start(ctx, name) and span.End(), letting the SDK derive the ids and duration from the context)~~>*/n.harvester.RecordSpan(span)
-				_ = /*~~(telemetry.Log becomes a log.Record emitted through go.opentelemetry.io/otel/log)~~>*/n.harvester.RecordLog(/*~~(telemetry.Log becomes a log.Record emitted through go.opentelemetry.io/otel/log)~~>*/telemetry.Log{Message: message})
-				/*~~(HarvestNow becomes ForceFlush on the sdkmetric.MeterProvider)~~>*/n.harvester.HarvestNow(nil)
+			func (n *nrTracer) emit(span /*~~(An OpenTelemetry span replaces `+"`telemetry.Span`"+`. Start it with `+"`tracer.Start`"+` and finish it with `+"`span.End`"+`.)~~>*/telemetry.Span, message string) {
+				_ = /*~~(This records a span after the work is done, with an explicit `+"`ID`"+`, `+"`ParentID`"+` and `+"`Duration`"+`. In OpenTelemetry, call `+"`tracer.Start(ctx, name)`"+` before the work and `+"`span.End()`"+` after it. The SDK derives the IDs and the duration.)~~>*/n.harvester.RecordSpan(span)
+				_ = /*~~(`+"`telemetry.Log`"+` becomes a `+"`log.Record`"+`, which you emit through `+"`go.opentelemetry.io/otel/log`"+`.)~~>*/n.harvester.RecordLog(/*~~(`+"`telemetry.Log`"+` becomes a `+"`log.Record`"+`, which you emit through `+"`go.opentelemetry.io/otel/log`"+`.)~~>*/telemetry.Log{Message: message})
+				/*~~(Call `+"`ForceFlush`"+` on the `+"`sdkmetric.MeterProvider`"+` instead of `+"`HarvestNow`"+`.)~~>*/n.harvester.HarvestNow(nil)
 			}
 		`),
 	)

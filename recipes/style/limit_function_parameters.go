@@ -61,6 +61,6 @@ func (v *limitFunctionParametersVisitor) VisitMethodDeclaration(md *java.MethodD
 	}
 
 	return md.WithName(md.Name.WithMarkers(
-		java.MarkupInfo(md.Name.Markers, "function has too many parameters"),
+		java.MarkupInfo(md.Name.Markers, "This function takes more than 5 parameters. Group related ones in a struct."),
 	))
 }

@@ -66,6 +66,6 @@ func (v *avoidLockInLoopVisitor) VisitMethodInvocation(mi *java.MethodInvocation
 	}
 
 	return mi.WithMarkers(
-		java.MarkupWarn(mi.Markers, "lock acquisition in loop; consider locking once outside the loop"),
+		java.MarkupWarn(mi.Markers, "Taking the lock on every pass through the loop can slow down other goroutines that need it. Lock once, before the loop."),
 	)
 }

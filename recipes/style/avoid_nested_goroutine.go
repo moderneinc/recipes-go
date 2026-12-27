@@ -39,7 +39,7 @@ type avoidNestedGoroutineVisitor struct {
 func (v *avoidNestedGoroutineVisitor) VisitGoStmt(g *golang.GoStmt, p any) java.J {
 	if v.goDepth > 0 {
 		g = g.WithMarkers(
-			java.MarkupWarn(g.Markers, "nested goroutine; consider restructuring to avoid goroutines inside goroutines"),
+			java.MarkupWarn(g.Markers, "This goroutine starts inside another one, which makes it hard to tell when each of them ends. Start both from the same function if you can."),
 		)
 	}
 

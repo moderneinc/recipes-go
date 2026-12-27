@@ -31,7 +31,7 @@ func TestFindGoroutineInForLoop(t *testing.T) {
 
 			func f() {
 				for i := 0; i < 10; i++ {
-					/*~~(goroutine launched in loop; unbounded goroutine creation can cause resource exhaustion)~~>*/go doWork()
+					/*~~(Every pass through this loop starts another goroutine, and a long loop can exhaust memory. Use a worker pool to limit how many run at once.)~~>*/go doWork()
 				}
 			}
 		`),
@@ -58,7 +58,7 @@ func TestFindGoroutineInRangeLoop(t *testing.T) {
 
 			func f(items []string) {
 				for _, item := range items {
-					/*~~(goroutine launched in loop; unbounded goroutine creation can cause resource exhaustion)~~>*/go process(item)
+					/*~~(Every pass through this loop starts another goroutine, and a long loop can exhaust memory. Use a worker pool to limit how many run at once.)~~>*/go process(item)
 				}
 			}
 		`),

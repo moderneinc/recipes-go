@@ -44,7 +44,7 @@ func TestFindErrorUsageMarksReferences(t *testing.T) {
 			)
 
 			func convert(err error) error {
-				mapErr := &/*~~(mapstructure.Error is not in go-viper/mapstructure/v2; the fork joins decode failures with errors.Join, so unwrap them with errors.Is/errors.As instead of reading Errors []string)~~>*/mapstructure.Error{}
+				mapErr := &/*~~(`+"`github.com/go-viper/mapstructure/v2`"+` dropped the `+"`mapstructure.Error`"+` struct and joins decode failures with `+"`errors.Join`"+`. Unwrap them with `+"`errors.Is`"+` or `+"`errors.As`"+` instead of reading `+"`Errors []string`"+`.)~~>*/mapstructure.Error{}
 				if !errors.As(err, &mapErr) {
 					return err
 				}

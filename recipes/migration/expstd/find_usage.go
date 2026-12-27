@@ -66,11 +66,11 @@ func (v *findXExpUsageVisitor) VisitMethodInvocation(mi *java.MethodInvocation, 
 			for _, arg := range realArgs(mi) {
 				if returnsBool(arg) {
 					return mi.WithMarkers(java.MarkupWarn(mi.Markers,
-						"slices."+name+" takes a three-way `cmp func(a, b E) int`; this boolean comparator is the pre-2023 x/exp signature and has to be converted by hand"))
+						"`slices."+name+"` takes a three-way `cmp func(a, b E) int`. This comparator returns a `bool`, as `x/exp` expected before 2023, so convert it by hand."))
 				}
 			}
 		}
-		return mi.WithMarkers(java.MarkupInfo(mi.Markers, "replaceable with slices."+name+" from the standard library (Go 1.21)"))
+		return mi.WithMarkers(java.MarkupInfo(mi.Markers, "The standard library has had `slices."+name+"` since Go 1.21. Use that instead of the `x/exp` one."))
 	}
 
 	if name, ok := qualifiedCall(mi, v.mapsPkg); ok {
@@ -87,10 +87,10 @@ func (v *findXExpUsageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) jav
 	}
 	if expOnlyConstraints[name] {
 		return fa.WithMarkers(java.MarkupWarn(fa.Markers,
-			"constraints."+name+" has no standard-library counterpart; declare the type set in your own package to drop golang.org/x/exp"))
+			"The standard library has no `constraints."+name+"`. Declare the type set in your own package to drop `golang.org/x/exp`."))
 	}
 	if name == "Ordered" {
-		return fa.WithMarkers(java.MarkupInfo(fa.Markers, "replaceable with cmp.Ordered from the standard library (Go 1.21)"))
+		return fa.WithMarkers(java.MarkupInfo(fa.Markers, "Use `cmp.Ordered` from the standard library instead. It needs Go 1.21 or later."))
 	}
 	return fa
 }
@@ -99,9 +99,9 @@ func (v *findXExpUsageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) jav
 func mapsReplacement(name string) string {
 	switch name {
 	case "Keys", "Values":
-		return "maps." + name + " returns an iter.Seq in the standard library; wrap it as slices.Collect(maps." + name + "(m)) (Go 1.23)"
+		return "In the standard library, `maps." + name + "` returns an `iter.Seq`. Wrap it as `slices.Collect(maps." + name + "(m))`, which needs Go 1.23 or later."
 	case "Clear":
-		return "replaceable with the clear(m) builtin (Go 1.21)"
+		return "Use the `clear(m)` builtin instead. It needs Go 1.21 or later."
 	}
-	return "replaceable with maps." + name + " from the standard library (Go 1.21)"
+	return "The standard library has had `maps." + name + "` since Go 1.21. Use that instead of the `x/exp` one."
 }

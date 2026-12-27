@@ -61,7 +61,7 @@ func (v *removeGetterPrefixVisitor) VisitGoMethodDeclaration(md *golang.MethodDe
 	newName := strings.TrimPrefix(funcName, "Get")
 	c := *md
 	c.Declaration = decl.WithName(decl.Name.WithName(newName).WithMarkers(
-		java.MarkupInfo(decl.Name.Markers, "callers of "+funcName+" must be updated to use "+newName),
+		java.MarkupInfo(decl.Name.Markers, "This method was renamed from `"+funcName+"`, but its callers were not updated. Change them to call `"+newName+"`."),
 	))
 	return &c
 }

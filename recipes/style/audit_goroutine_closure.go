@@ -55,5 +55,5 @@ func (v *auditGoroutineClosureVisitor) VisitGoStmt(g *golang.GoStmt, p any) java
 		return g
 	}
 
-	return g.WithMarkers(java.MarkupInfo(g.Markers, "goroutine with closure"))
+	return g.WithMarkers(java.MarkupInfo(g.Markers, "The closure in this goroutine shares the variables it captures with the code around it. Before Go 1.22, that includes loop variables."))
 }

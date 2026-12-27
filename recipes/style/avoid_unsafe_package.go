@@ -50,7 +50,7 @@ func (v *avoidUnsafePackageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any
 		return fa
 	}
 
-	return fa.WithMarkers(java.MarkupWarn(fa.Markers, "unsafe package usage"))
+	return fa.WithMarkers(java.MarkupWarn(fa.Markers, "`unsafe` bypasses Go's type safety. Use it only when nothing else will do."))
 }
 
 func (v *avoidUnsafePackageVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
@@ -65,5 +65,5 @@ func (v *avoidUnsafePackageVisitor) VisitMethodInvocation(mi *java.MethodInvocat
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "unsafe package usage"))
+	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "`unsafe` bypasses Go's type safety. Use it only when nothing else will do."))
 }

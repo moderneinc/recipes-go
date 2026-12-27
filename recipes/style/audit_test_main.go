@@ -49,6 +49,6 @@ func (v *auditTestMainVisitor) VisitMethodDeclaration(md *java.MethodDeclaration
 	}
 
 	return md.WithName(md.Name.WithMarkers(
-		java.MarkupInfo(md.Name.Markers, "TestMain overrides default test execution"),
+		java.MarkupInfo(md.Name.Markers, "`TestMain` takes over how every test in this package runs."),
 	))
 }

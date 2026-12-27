@@ -28,7 +28,7 @@ func TestAuditTestFatal(t *testing.T) {
 			import "testing"
 
 			func TestFoo(t *testing.T) {
-				/*~~(t.Fatal call found; consider t.Error in goroutines)~~>*/t.Fatal("fail")
+				/*~~(`+"`t.Fatal`"+` only stops the test from the goroutine that runs it. In any other goroutine, call `+"`t.Error`"+` and return.)~~>*/t.Fatal("fail")
 			}
 		`),
 	)
@@ -51,7 +51,7 @@ func TestAuditTestFatalf(t *testing.T) {
 			import "testing"
 
 			func TestFoo(t *testing.T) {
-				/*~~(t.Fatal call found; consider t.Error in goroutines)~~>*/t.Fatalf("got %d", 1)
+				/*~~(`+"`t.Fatalf`"+` only stops the test from the goroutine that runs it. In any other goroutine, call `+"`t.Error`"+` and return.)~~>*/t.Fatalf("got %d", 1)
 			}
 		`),
 	)

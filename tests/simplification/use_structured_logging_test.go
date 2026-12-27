@@ -53,7 +53,7 @@ func TestUseStructuredLoggingPrintf(t *testing.T) {
 			import "log"
 
 			func f() {
-				/*~~(consider migrating to log/slog for structured logging (Go 1.21+))~~>*/log.Printf("hello %s", "world")
+				/*~~(The `+"`log`"+` package only writes plain text. For structured logging, use `+"`log/slog`"+`, which needs Go 1.21 or later.)~~>*/log.Printf("hello %s", "world")
 			}
 		`),
 	)
@@ -76,7 +76,7 @@ func TestUseStructuredLoggingFatal(t *testing.T) {
 			import "log"
 
 			func main() {
-				/*~~(consider migrating to log/slog for structured logging (Go 1.21+))~~>*/log.Fatal("error")
+				/*~~(The `+"`log`"+` package only writes plain text. For structured logging, use `+"`log/slog`"+`, which needs Go 1.21 or later.)~~>*/log.Fatal("error")
 			}
 		`),
 	)
@@ -116,7 +116,7 @@ func TestUseStructuredLoggingNoAutoConvertNonString(t *testing.T) {
 			import "log"
 
 			func f(err error) {
-				/*~~(consider migrating to log/slog for structured logging (Go 1.21+))~~>*/log.Println(err)
+				/*~~(The `+"`log`"+` package only writes plain text. For structured logging, use `+"`log/slog`"+`, which needs Go 1.21 or later.)~~>*/log.Println(err)
 			}
 		`),
 	)

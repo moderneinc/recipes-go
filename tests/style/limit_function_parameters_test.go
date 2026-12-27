@@ -23,7 +23,7 @@ func TestLimitFunctionParameters(t *testing.T) {
 		`, `
 			package main
 
-			func /*~~(function has too many parameters)~~>*/f(a int, b int, c int, d int, e int, g int) {
+			func /*~~(This function takes more than 5 parameters. Group related ones in a struct.)~~>*/f(a int, b int, c int, d int, e int, g int) {
 				_ = a + b + c + d + e + g
 			}
 		`),

@@ -31,7 +31,7 @@ func TestFindOsOpenInForLoop(t *testing.T) {
 
 			func f() {
 				for i := 0; i < 10; i++ {
-					_, _ = /*~~(file open in loop; consider opening file once outside loop)~~>*/os.Open("file.txt")
+					_, _ = /*~~(This opens a file on every pass through the loop. If it is always the same file, open it once before the loop.)~~>*/os.Open("file.txt")
 				}
 			}
 		`),

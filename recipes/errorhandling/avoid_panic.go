@@ -42,6 +42,6 @@ func (v *avoidPanicVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p a
 	}
 
 	return mi.WithMarkers(
-		java.MarkupWarn(mi.Markers, "panic call found; consider returning an error instead"),
+		java.MarkupWarn(mi.Markers, "A panic that nothing recovers crashes the whole program. Return an error so the caller can handle it."),
 	)
 }

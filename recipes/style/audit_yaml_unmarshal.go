@@ -49,5 +49,5 @@ func (v *auditYamlUnmarshalVisitor) VisitMethodInvocation(mi *java.MethodInvocat
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "yaml.Unmarshal() call; validate input carefully"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "If this YAML can come from an untrusted source, validate the decoded values before using them."))
 }

@@ -64,7 +64,7 @@ func (v *avoidSqlStringConcatVisitor) VisitBinary(bin *java.Binary, p any) java.
 	upper := strings.ToUpper(lit.Source)
 	for _, kw := range sqlKeywords {
 		if strings.Contains(upper, kw) {
-			return bin.WithMarkers(java.MarkupWarn(bin.Markers, "possible SQL injection via string concatenation"))
+			return bin.WithMarkers(java.MarkupWarn(bin.Markers, "This looks like SQL built by joining strings. If any part comes from user input, it allows SQL injection. Use a parameterized query instead."))
 		}
 	}
 

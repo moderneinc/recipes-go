@@ -23,7 +23,7 @@ func TestAvoidInitFunction(t *testing.T) {
 		`, `
 			package main
 
-			func /*~~(consider removing init function)~~>*/init() {
+			func /*~~(`+"`init`"+` runs on import, so tests can't skip it and its order is implicit. Move this code into a function that is called explicitly.)~~>*/init() {
 				println("startup")
 			}
 		`),

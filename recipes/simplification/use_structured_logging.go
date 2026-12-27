@@ -77,7 +77,7 @@ func (v *findStdLogVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p a
 	for _, prefix := range stdLogPrefixes {
 		if strings.HasPrefix(mi.Name.Name, prefix) {
 			return mi.WithMarkers(
-				java.MarkupInfo(mi.Markers, "consider migrating to log/slog for structured logging (Go 1.21+)"),
+				java.MarkupInfo(mi.Markers, "The `log` package only writes plain text. For structured logging, use `log/slog`, which needs Go 1.21 or later."),
 			)
 		}
 	}

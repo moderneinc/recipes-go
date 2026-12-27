@@ -54,6 +54,6 @@ func (v *useDocumentedBlankImportVisitor) VisitImport(imp *java.Import, p any) j
 	}
 
 	return imp.WithMarkers(
-		java.MarkupInfo(imp.Markers, "blank import used for side effects"),
+		java.MarkupInfo(imp.Markers, "This package is imported only for its side effects. A comment should say why it is needed."),
 	)
 }

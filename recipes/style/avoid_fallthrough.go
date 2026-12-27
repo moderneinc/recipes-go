@@ -38,5 +38,5 @@ type avoidFallthroughVisitor struct {
 func (v *avoidFallthroughVisitor) VisitFallthrough(f *golang.Fallthrough, p any) java.J {
 	f = v.GoVisitor.VisitFallthrough(f, p).(*golang.Fallthrough)
 	return f.WithMarkers(java.MarkupInfo(f.Markers,
-		"fallthrough continues into the next case; merge or duplicate the cases instead"))
+		"`fallthrough` carries on into the next case, which is easy to miss. Merge the two cases or repeat the code instead."))
 }

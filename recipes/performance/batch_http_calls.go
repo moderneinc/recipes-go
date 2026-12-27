@@ -70,6 +70,6 @@ func (v *batchHttpCallsVisitor) VisitMethodInvocation(mi *java.MethodInvocation,
 	}
 
 	return mi.WithMarkers(
-		java.MarkupWarn(mi.Markers, "HTTP call in loop; making HTTP requests in tight loops can be slow"),
+		java.MarkupWarn(mi.Markers, "The loop sends one HTTP request per pass, which is slow when there are many. Batch them if the API allows it."),
 	)
 }

@@ -35,5 +35,5 @@ type avoidLabelVisitor struct {
 
 func (v *avoidLabelVisitor) VisitLabel(l *java.Label, p any) java.J {
 	l = v.GoVisitor.VisitLabel(l, p).(*java.Label)
-	return l.WithMarkers(java.MarkupInfo(l.Markers, "labeled statement indicates complex control flow"))
+	return l.WithMarkers(java.MarkupInfo(l.Markers, "Go code rarely needs a label. One here suggests that the control flow could be simpler."))
 }

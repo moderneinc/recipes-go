@@ -27,7 +27,7 @@ func TestAvoidLabel(t *testing.T) {
 			package main
 
 			func f() {
-			/*~~(labeled statement indicates complex control flow)~~>*/loop:
+			/*~~(Go code rarely needs a label. One here suggests that the control flow could be simpler.)~~>*/loop:
 				for {
 					break loop
 				}

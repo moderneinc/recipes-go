@@ -73,5 +73,5 @@ func (v *useParameterizedSqlQueryVisitor) VisitMethodInvocation(mi *java.MethodI
 		return mi
 	}
 
-	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "possible SQL injection via string concatenation"))
+	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "This query is built by joining strings, so any untrusted input in it can change the SQL. Use placeholders and pass the values as arguments."))
 }

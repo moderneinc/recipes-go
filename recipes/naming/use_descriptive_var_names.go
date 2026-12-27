@@ -61,6 +61,6 @@ func (v *useDescriptiveVarNamesVisitor) VisitVariableDeclarator(vd *java.Variabl
 	}
 
 	return vd.WithName(vd.Name.WithMarkers(
-		java.MarkupInfo(vd.Name.Markers, "single-letter variable name is not a conventional short name"),
+		java.MarkupInfo(vd.Name.Markers, "`"+name+"` isn't one of the short names Go readers expect, such as `i` or `n`. Use a name that says what it holds."),
 	))
 }

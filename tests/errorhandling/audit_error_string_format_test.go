@@ -34,7 +34,7 @@ func TestAuditErrorStringFormatCapitalized(t *testing.T) {
 			import "errors"
 
 			func f() error {
-				return /*~~(error string should not be capitalized (ST1005))~~>*/errors.New("Failed to connect")
+				return /*~~(Callers often wrap an error in a longer message, so its text should not be capitalized (ST1005).)~~>*/errors.New("Failed to connect")
 			}
 		`),
 	)
@@ -62,7 +62,7 @@ func TestAuditErrorStringFormatTrailingPunctuation(t *testing.T) {
 			import "fmt"
 
 			func f() error {
-				return /*~~(error string should not end with punctuation (ST1005))~~>*/fmt.Errorf("connection failed.")
+				return /*~~(Callers often wrap an error in a longer message, so its text should not end with punctuation (ST1005).)~~>*/fmt.Errorf("connection failed.")
 			}
 		`),
 	)

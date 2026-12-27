@@ -45,7 +45,7 @@ func TestGoModTidyNoEditButSignalWhenGoSumOnly(t *testing.T) {
 
 					require github.com/foo/bar v1.0.0
 				`, `
-					/*~~(go.mod not fully resolved offline (GO_SUM_ONLY); go mod tidy add/remove skipped)~~>*/module example.com/app
+					/*~~(The Go toolchain couldn't resolve this module, so its dependencies come from `+"`go.sum`"+` alone. The `+"`GoModTidy`"+` recipe didn't add or remove any requirements.)~~>*/module example.com/app
 
 					go 1.22
 
@@ -91,7 +91,7 @@ func TestFindPartiallyResolvedGoModFlagsIncomplete(t *testing.T) {
 
 					go 1.22
 				`, `
-					/*~~(go.mod not fully resolved offline (INCOMPLETE); go mod tidy add/remove skipped)~~>*/module example.com/app
+					/*~~(Some imports in this module don't match any known module, so the `+"`GoModTidy`"+` recipe didn't add or remove any requirements.)~~>*/module example.com/app
 
 					go 1.22
 				`),

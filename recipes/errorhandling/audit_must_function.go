@@ -44,6 +44,6 @@ func (v *auditMustFunctionVisitor) VisitMethodInvocation(mi *java.MethodInvocati
 	}
 
 	return mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "Must* function panics on error; use with care"),
+		java.MarkupInfo(mi.Markers, "`"+mi.Name.Name+"` panics on an error instead of returning it. That suits package-level setup but not request handling."),
 	)
 }

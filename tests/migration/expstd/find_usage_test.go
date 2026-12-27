@@ -60,14 +60,14 @@ func TestFindXExpUsageReportsReplacements(t *testing.T) {
 			)
 
 			func keys(m map[string]int) []string {
-				return /*~~(maps.Keys returns an iter.Seq in the standard library; wrap it as slices.Collect(maps.Keys(m)) (Go 1.23))~~>*/maps.Keys(m)
+				return /*~~(In the standard library, `+"`maps.Keys`"+` returns an `+"`iter.Seq`"+`. Wrap it as `+"`slices.Collect(maps.Keys(m))`"+`, which needs Go 1.23 or later.)~~>*/maps.Keys(m)
 			}
 
 			func has(s []string, v string) bool {
-				return /*~~(replaceable with slices.Contains from the standard library (Go 1.21))~~>*/slices.Contains(s, v)
+				return /*~~(The standard library has had `+"`slices.Contains`"+` since Go 1.21. Use that instead of the `+"`x/exp`"+` one.)~~>*/slices.Contains(s, v)
 			}
 
-			func Sum[T /*~~(constraints.Integer has no standard-library counterpart; declare the type set in your own package to drop golang.org/x/exp)~~>*/constraints.Integer](vs []T) T {
+			func Sum[T /*~~(The standard library has no `+"`constraints.Integer`"+`. Declare the type set in your own package to drop `+"`golang.org/x/exp`"+`.)~~>*/constraints.Integer](vs []T) T {
 				var total T
 				for _, v := range vs {
 					total += v
@@ -75,7 +75,7 @@ func TestFindXExpUsageReportsReplacements(t *testing.T) {
 				return total
 			}
 
-			func Max[T /*~~(replaceable with cmp.Ordered from the standard library (Go 1.21))~~>*/constraints.Ordered](a, b T) T {
+			func Max[T /*~~(Use `+"`cmp.Ordered`"+` from the standard library instead. It needs Go 1.21 or later.)~~>*/constraints.Ordered](a, b T) T {
 				if a > b {
 					return a
 				}
@@ -107,7 +107,7 @@ func TestFindXExpUsageWarnsOnBooleanComparator(t *testing.T) {
 			type item struct{ weight int }
 
 			func sortItems(items []item) {
-				/*~~(slices.SortFunc takes a three-way `+"`cmp func(a, b E) int`"+`; this boolean comparator is the pre-2023 x/exp signature and has to be converted by hand)~~>*/slices.SortFunc(items, func(a, b item) bool { return a.weight < b.weight })
+				/*~~(`+"`slices.SortFunc`"+` takes a three-way `+"`cmp func(a, b E) int`"+`. This comparator returns a `+"`bool`"+`, as `+"`x/exp`"+` expected before 2023, so convert it by hand.)~~>*/slices.SortFunc(items, func(a, b item) bool { return a.weight < b.weight })
 			}
 		`),
 	)

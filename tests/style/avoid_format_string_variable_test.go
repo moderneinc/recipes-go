@@ -28,7 +28,7 @@ func TestAvoidFormatStringVariable(t *testing.T) {
 			import "fmt"
 
 			func f(userInput string) {
-				_ = /*~~(format string is a variable, not a literal; potential format string vulnerability)~~>*/fmt.Sprintf(userInput)
+				_ = /*~~(This format string isn't a literal. If it contains user input, any `+"`%`"+` in that input is read as a formatting directive. Pass the input as an argument to `+"`%s`"+` instead.)~~>*/fmt.Sprintf(userInput)
 			}
 		`),
 	)

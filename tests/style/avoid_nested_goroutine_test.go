@@ -27,7 +27,7 @@ func TestAvoidNestedGoroutine(t *testing.T) {
 
 			func f() {
 				go func() {
-					/*~~(nested goroutine; consider restructuring to avoid goroutines inside goroutines)~~>*/go println("more")
+					/*~~(This goroutine starts inside another one, which makes it hard to tell when each of them ends. Start both from the same function if you can.)~~>*/go println("more")
 				}()
 			}
 		`),

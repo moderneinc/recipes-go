@@ -103,7 +103,7 @@ func (v *auditBindAllInterfacesVisitor) VisitMethodInvocation(mi *java.MethodInv
 					Address:    addr,
 				})
 			}
-			return mi.WithMarkers(java.MarkupWarn(mi.Markers, "listener bound to all interfaces; prefer an explicit host such as 127.0.0.1"))
+			return mi.WithMarkers(java.MarkupWarn(mi.Markers, "This listens on every network interface, so other machines may be able to reach it. Bind to a host such as `127.0.0.1` to keep it local."))
 		}
 	}
 	return mi

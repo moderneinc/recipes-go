@@ -26,7 +26,7 @@ func TestAuditChannelClose(t *testing.T) {
 
 			func f() {
 				ch := make(chan int)
-				/*~~(ensure channel is only closed by the sender)~~>*/close(ch)
+				/*~~(Only the sender should close a channel, and only once. Closing it a second time panics.)~~>*/close(ch)
 			}
 		`),
 	)
@@ -47,7 +47,7 @@ func TestAuditChannelCloseBuffered(t *testing.T) {
 
 			func f() {
 				ch := make(chan string, 10)
-				/*~~(ensure channel is only closed by the sender)~~>*/close(ch)
+				/*~~(Only the sender should close a channel, and only once. Closing it a second time panics.)~~>*/close(ch)
 			}
 		`),
 	)

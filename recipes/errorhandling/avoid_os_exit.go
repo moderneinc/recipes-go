@@ -72,6 +72,6 @@ func (v *avoidOsExitVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p 
 
 	// Non-zero exit codes: keep but warn.
 	return mi.WithMarkers(
-		java.MarkupWarn(mi.Markers, "os.Exit bypasses deferred functions and cleanup"),
+		java.MarkupWarn(mi.Markers, "`os.Exit` ends the program right away, so deferred functions and their cleanup never run."),
 	)
 }

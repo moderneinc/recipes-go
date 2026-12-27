@@ -21,7 +21,7 @@ func TestAvoidGlobalVariable(t *testing.T) {
 		`, `
 			package main
 
-			/*~~(avoid global variable)~~>*/var x = 1
+			/*~~(Any code in this package can change this variable, which makes the code harder to test and reason about.)~~>*/var x = 1
 		`),
 	)
 }
@@ -39,7 +39,7 @@ func TestAvoidGlobalVariableGrouped(t *testing.T) {
 		`, `
 			package main
 
-			/*~~(avoid global variable)~~>*/var (
+			/*~~(Any code in this package can change these variables, which makes the code harder to test and reason about.)~~>*/var (
 				x = 1
 				y = 2
 			)

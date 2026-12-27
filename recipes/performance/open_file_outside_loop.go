@@ -71,6 +71,6 @@ func (v *openFileOutsideLoopVisitor) VisitMethodInvocation(mi *java.MethodInvoca
 	}
 
 	return mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "file open in loop; consider opening file once outside loop"),
+		java.MarkupInfo(mi.Markers, "This opens a file on every pass through the loop. If it is always the same file, open it once before the loop."),
 	)
 }

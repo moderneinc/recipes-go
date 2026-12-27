@@ -19,7 +19,7 @@ func TestUseDescriptivePackageNameUtils(t *testing.T) {
 
 			func Helper() {}
 		`, `
-			package /*~~(package name is too generic; consider a more descriptive name)~~>*/utils
+			package /*~~(`+"`utils`"+` doesn't say what this package is for, so unrelated code tends to pile up in it. Name it after what it provides.)~~>*/utils
 
 			func Helper() {}
 		`),
@@ -34,7 +34,7 @@ func TestUseDescriptivePackageNameCommon(t *testing.T) {
 
 			func Do() {}
 		`, `
-			package /*~~(package name is too generic; consider a more descriptive name)~~>*/common
+			package /*~~(`+"`common`"+` doesn't say what this package is for, so unrelated code tends to pile up in it. Name it after what it provides.)~~>*/common
 
 			func Do() {}
 		`),

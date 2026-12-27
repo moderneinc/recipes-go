@@ -110,7 +110,7 @@ func (v *auditErrorStringFormatVisitor) VisitMethodInvocation(mi *java.MethodInv
 			Message:     msg,
 		})
 	}
-	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "error string should not "+reason+" (ST1005)"))
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "Callers often wrap an error in a longer message, so its text should not "+reason+" (ST1005)."))
 }
 
 // errorConstructorName returns "errors.New" or "fmt.Errorf" for a call to

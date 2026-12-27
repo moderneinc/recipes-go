@@ -46,5 +46,5 @@ func (v *auditJsonRawMessageVisitor) VisitFieldAccess(fa *java.FieldAccess, p an
 		return fa
 	}
 
-	return fa.WithMarkers(java.MarkupInfo(fa.Markers, "json.RawMessage defers parsing; review for correctness"))
+	return fa.WithMarkers(java.MarkupInfo(fa.Markers, "`json.RawMessage` puts off decoding, so a value of the wrong type isn't caught until it is unmarshaled later."))
 }

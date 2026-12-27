@@ -53,5 +53,5 @@ func (v *findErrorUsageVisitor) VisitFieldAccess(fa *java.FieldAccess, p any) ja
 		return fa
 	}
 	return fa.WithMarkers(java.MarkupWarn(fa.Markers,
-		"mapstructure.Error is not in go-viper/mapstructure/v2; the fork joins decode failures with errors.Join, so unwrap them with errors.Is/errors.As instead of reading Errors []string"))
+		"`github.com/go-viper/mapstructure/v2` dropped the `mapstructure.Error` struct and joins decode failures with `errors.Join`. Unwrap them with `errors.Is` or `errors.As` instead of reading `Errors []string`."))
 }
