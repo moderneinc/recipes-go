@@ -14,6 +14,7 @@ import (
 func TestPreferSlicesSortInts(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -39,6 +40,7 @@ func TestPreferSlicesSortInts(t *testing.T) {
 func TestPreferSlicesSortStrings(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -64,6 +66,7 @@ func TestPreferSlicesSortStrings(t *testing.T) {
 func TestPreferSlicesSortFloat64s(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -89,6 +92,7 @@ func TestPreferSlicesSortFloat64s(t *testing.T) {
 func TestPreferSlicesSortNoChange(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n"),
 		test.Golang(`
 			package main
 
@@ -99,4 +103,19 @@ func TestPreferSlicesSortNoChange(t *testing.T) {
 			}
 		`),
 	)
+}
+
+func TestPreferSlicesSortNestedModuleDotPaths(t *testing.T) {
+	test.NewRecipeSpec().WithRecipe(&simplification.PreferSlicesSort{}).RewriteRun(t,
+		test.GoMod("module example.com/app\n\ngo 1.21\n").WithPath("./go.mod"),
+		test.GoMod("module example.com/legacy\n\ngo 1.20\n").WithPath("./legacy/go.mod"),
+		test.Golang(`
+   package p
+
+   import "sort"
+
+   func f(values []int) {
+    sort.Ints(values)
+   }
+  `).WithPath("./legacy/main.go"))
 }
