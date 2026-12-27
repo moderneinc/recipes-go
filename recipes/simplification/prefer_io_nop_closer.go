@@ -5,8 +5,6 @@
 package simplification
 
 import (
-	"fmt"
-
 	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
@@ -37,19 +35,9 @@ func (r *PreferIoNopCloser) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func preferIoNopCloserImpl() recipe.Recipe {
-	return template.NewRecipe(
-		template.RecipeName("org.openrewrite.golang.codequality.PreferIoNopCloser$Impl"),
-		template.WithDisplayName("ioutil.NopCloser → io.NopCloser"),
-		template.WithBefore(fmt.Sprintf(`ioutil.NopCloser(%s)`, ncR), template.Imports("io/ioutil")),
-		template.WithAfter(fmt.Sprintf(`io.NopCloser(%s)`, ncR), template.Imports("io"), template.SourceImports("io")),
-		template.WithCaptures(ncR),
-	)
-}
-
 func (r *PreferIoNopCloser) Editor() recipe.TreeVisitor {
-	return r.EditorWithData(newGoModuleVersions())
+	return r.EditorWithData(newReadDirAcc())
 }
 func (r *PreferIoNopCloser) EditorWithData(acc any) recipe.TreeVisitor {
-	return &ioutilVersionGate{versions: acc.(*goModuleVersions), delegate: preferIoNopCloserImpl().Editor()}
+	return newIoutilCallEditor(acc, "NopCloser", "io", "NopCloser", ncR)
 }
