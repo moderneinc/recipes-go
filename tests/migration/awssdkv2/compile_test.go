@@ -83,7 +83,7 @@ func migrateOnDisk(t *testing.T, dir string, r recipe.Recipe) []awssdkv2.AwsSdkG
 	// As the RPC server's ParseProject resolves it for `mod build`.
 	listed, pkgs, err := parser.ResolveModuleGraph(dir)
 	require.NoError(t, err)
-	mrr.ResolvedDependencies = parser.MergeResolvedDependencies(parser.ParseGoSum(string(sumContent)), listed)
+	mrr.ResolvedDependencies = listed
 	if pkgs.Incomplete {
 		mrr.ResolutionStatus = golang.GoResolutionIncomplete
 	} else {
