@@ -53,5 +53,5 @@ var preferMaxBuiltin = template.NewRecipe(
 )
 
 func (r *PreferMinMaxBuiltin) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{preferMinBuiltin, preferMaxBuiltin, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{preferMinBuiltin, preferMaxBuiltin, &recipegolang.RemoveImport{PackagePath: "math"}}
 }

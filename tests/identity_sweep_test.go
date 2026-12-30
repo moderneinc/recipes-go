@@ -74,6 +74,27 @@ func TestNoChangeMeansSamePointer(t *testing.T) {
 	}
 }
 
+// Flags a recipe that drops an import the parser could not resolve from a file
+// it has nothing to rewrite in. The package at github.com/acme/widgets is
+// declared as widget, so its use cannot be matched to the import by name.
+func TestUnresolvedImportSurvivesEveryRecipe(t *testing.T) {
+	src := "package main\n\nimport \"github.com/acme/widgets\"\n\nfunc f() {\n\twidget.Do()\n}\n"
+	for _, r := range registeredRecipes() {
+		cu, err := parser.NewGoParser().Parse("main.go", src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := runToCompletion(r, cu)
+		if err != nil {
+			t.Errorf("%s: %v", r.Name(), err)
+			continue
+		}
+		if after == nil || !strings.Contains(printer.Print(after), "github.com/acme/widgets") {
+			t.Errorf("%s dropped an import that is still used", r.Name())
+		}
+	}
+}
+
 // markerCount totals every marker in a tree: a find recipe reports by attaching
 // one, which the printed source cannot show.
 func markerCount(tree java.Tree) int {

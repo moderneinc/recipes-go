@@ -43,5 +43,5 @@ var simplifyBytesBufferRoundtripImpl = template.NewRecipe(
 )
 
 func (r *SimplifyBytesBufferRoundtrip) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{simplifyBytesBufferRoundtripImpl, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{simplifyBytesBufferRoundtripImpl, &recipegolang.RemoveImport{PackagePath: "bytes"}}
 }

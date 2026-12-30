@@ -49,5 +49,5 @@ var simplifyTrimRightNoopImpl = template.NewRecipe(
 )
 
 func (r *SimplifyTrimLeftNoop) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{simplifyTrimLeftNoopImpl, simplifyTrimRightNoopImpl, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{simplifyTrimLeftNoopImpl, simplifyTrimRightNoopImpl, &recipegolang.RemoveImport{PackagePath: "strings"}}
 }

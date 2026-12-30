@@ -41,5 +41,5 @@ var removeEmptyFmtSprintfImpl = template.NewRecipe(
 )
 
 func (r *FindEmptyFmtSprintf) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{removeEmptyFmtSprintfImpl, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{removeEmptyFmtSprintfImpl, &recipegolang.RemoveImport{PackagePath: "fmt"}}
 }
