@@ -6,11 +6,14 @@ package errorhandling
 
 import (
 	"fmt"
-	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/moderneinc/recipes-go/diagnostic"
+	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/format"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/printer"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	recipegolang "github.com/openrewrite/rewrite/rewrite-go/pkg/recipe/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
@@ -19,223 +22,241 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
-// UseErrorsAs transforms direct type assertions on errors like
-// `if myErr, ok := err.(*MyError); ok { ... }` into
-// `var myErr *MyError; if errors.As(err, &myErr) { ... }`.
-// This correctly handles wrapped errors via the errors package.
-type UseErrorsAs struct {
-	recipe.Base
-}
+// UseErrorsAs deliberately extends matching to wrapped errors and custom As
+// methods. A new block confines the target; the original if retains its ok
+// declaration, condition and branches. Evidence that cannot prove a safe edit
+// produces a held row, without modifying the candidate.
+type UseErrorsAs struct{ recipe.ScanningBase }
 
-func (r *UseErrorsAs) Name() string {
-	return "org.openrewrite.golang.codequality.UseErrorsAs"
-}
-func (r *UseErrorsAs) DisplayName() string {
-	return "Use errors.As"
-}
+func (r *UseErrorsAs) Name() string        { return "org.openrewrite.golang.codequality.UseErrorsAs" }
+func (r *UseErrorsAs) DisplayName() string { return "Use errors.As" }
 func (r *UseErrorsAs) Description() string {
-	return "Replace `if myErr, ok := err.(*MyError); ok { ... }` with `var myErr *MyError; if errors.As(err, &myErr) { ... }` for correct wrapped error handling."
+	return "Use `errors.As` for wrapper-aware error assertions, preserving the target and ok bindings inside a fresh block. Requires an owning module supporting Go 1.13 and proven types and import bindings. Unsupported assertions are recorded in `ErrorsAsHeldAssertions`."
 }
 func (r *UseErrorsAs) Tags() []string { return []string{"errorhandling", "lint"} }
-
 func (r *UseErrorsAs) DiagnosticMappings() []diagnostic.Mapping {
-	return []diagnostic.Mapping{
-		{DiagnosticID: "errorlint", Tool: diagnostic.GolangciLint, HasFix: true},
-	}
+	return []diagnostic.Mapping{{DiagnosticID: "errorlint", Tool: diagnostic.GolangciLint, HasFix: true}}
+}
+func (r *UseErrorsAs) DataTables() []recipe.DataTableDescriptor {
+	return []recipe.DataTableDescriptor{ErrorsAsHeldAssertions.Descriptor()}
+}
+func (r *UseErrorsAs) InitialValue(*recipe.ExecutionContext) any { return newErrorsAsEvidence() }
+func (r *UseErrorsAs) Scanner(acc any) recipe.TreeVisitor {
+	return visitor.Init(&errorsAsScanner{acc: acc.(*errorsAsEvidence)})
+}
+func (r *UseErrorsAs) EditorWithData(acc any) recipe.TreeVisitor {
+	return visitor.Init(&useErrorsAsVisitor{acc: acc.(*errorsAsEvidence)})
 }
 
-func (r *UseErrorsAs) Editor() recipe.TreeVisitor {
-	return visitor.Init(&useErrorsAsVisitor{})
-}
+type ErrorsAsHeldAssertion struct{ SourcePath, Assertion, Reason string }
+
+var ErrorsAsHeldAssertions = recipe.NewDataTable[ErrorsAsHeldAssertion](
+	"org.openrewrite.golang.table.ErrorsAsHeldAssertions", "Held errors.As assertions",
+	"Error assertion candidates left unchanged because a safe wrapper-aware conversion was not proven.",
+	[]recipe.ColumnDescriptor{
+		{Name: "sourcePath", DisplayName: "Source path", Description: "Source file containing the assertion.", Type: "String"},
+		{Name: "assertion", DisplayName: "Assertion", Description: "Original comma-ok assertion initializer.", Type: "String"},
+		{Name: "reason", DisplayName: "Reason", Description: "First unmet proof or unsupported shape; one row per held candidate.", Type: "String"},
+	})
 
 type useErrorsAsVisitor struct {
 	visitor.GoVisitor
+	acc        *errorsAsEvidence
+	sourcePath string
+	fileReason string
 }
 
-// VisitBlock finds if-statements with init of the form
-// `myErr, ok := err.(*MyError); ok` and transforms them into
-// `var myErr *MyError` + `if errors.As(err, &myErr) { ... }`.
-func (v *useErrorsAsVisitor) VisitBlock(block *java.Block, p any) java.J {
-	block = v.GoVisitor.VisitBlock(block, p).(*java.Block)
-
-	changed := false
-	var newStmts []java.RightPadded[java.Statement]
-
-	for _, rp := range block.Statements {
-		// `if init; cond` is wrapped in a golang.StatementWithInit; the comma-ok
-		// type assertion lives in its init clause.
-		swi, ok := rp.Element.(*golang.StatementWithInit)
-		if !ok {
-			newStmts = append(newStmts, rp)
-			continue
-		}
-
-		varName, typeExpr, errExpr := matchCommaOkTypeAssert(swi)
-		if varName == "" {
-			newStmts = append(newStmts, rp)
-			continue
-		}
-
-		changed = true
-
-		ifStmt := swi.Statement.(*java.If)
-
-		// Build: var myErr *MyError
-		varDecl := buildVarDecl(varName, typeExpr, swi.Prefix)
-
-		// Build: if errors.As(err, &myErr) { ... }
-		newIf := buildErrorsAsIf(ifStmt, swi.Prefix, errExpr, varName)
-
-		newStmts = append(newStmts,
-			java.RightPadded[java.Statement]{Element: varDecl},
-			java.RightPadded[java.Statement]{Element: newIf, After: rp.After, Markers: rp.Markers},
-		)
-	}
-
-	if !changed {
-		return block
-	}
-
-	// The rewrite introduces a reference to the `errors` package; ensure it is imported.
-	recipegolang.MaybeAddImport(v, "errors", nil, false)
-
-	return block.WithStatements(newStmts)
+func (v *useErrorsAsVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
+	v.sourcePath = cu.SourcePath
+	v.fileReason = v.acc.reason(cu.SourcePath)
+	return v.GoVisitor.VisitCompilationUnit(cu, p)
 }
 
-// matchCommaOkTypeAssert checks if an If statement has init of the form:
-//
-//	myErr, ok := err.(*MyError); ok
-//
-// Returns (varName, typeExpr, errExpr) or ("", nil, nil) if no match.
-func matchCommaOkTypeAssert(swi *golang.StatementWithInit) (string, java.Expression, java.Expression) {
-	ifStmt, ok := swi.Statement.(*java.If)
+type errorsAsCandidate struct {
+	target, ok *java.Identifier
+	assertion  *golang.TypeAssertion
+	init       *golang.MultiAssignment
+	condition  *java.If
+}
+
+func errorsAsMatch(swi *golang.StatementWithInit) *errorsAsCandidate {
+	cond, ok := swi.Statement.(*java.If)
 	if !ok {
-		return "", nil, nil
+		return nil
 	}
-
 	ma, ok := swi.Init.Element.(*golang.MultiAssignment)
-	if !ok {
-		return "", nil, nil
+	if !ok || !java.HasMarker[golang.ShortVarDecl](ma.Markers) || len(ma.Variables) != 2 || len(ma.Values) != 1 {
+		return nil
 	}
-
-	// Must be a short var decl (:=)
-	if !java.HasMarker[golang.ShortVarDecl](ma.Markers) {
-		return "", nil, nil
-	}
-
-	// Must have exactly 2 variables and 1 value
-	if len(ma.Variables) != 2 || len(ma.Values) != 1 {
-		return "", nil, nil
-	}
-
-	// The value must be a type assertion
 	ta, ok := ma.Values[0].Element.(*golang.TypeAssertion)
+	if !ok || ta.AssertedType == nil {
+		return nil
+	}
+	target, ok := ma.Variables[0].Element.(*java.Identifier)
 	if !ok {
-		return "", nil, nil
+		return nil
 	}
-
-	// The condition must be the "ok" identifier
-	if ifStmt.Condition == nil {
-		return "", nil, nil
-	}
-	condIdent, ok := ifStmt.Condition.Tree.Element.(*java.Identifier)
-	if !ok || condIdent.Name != "ok" {
-		return "", nil, nil
-	}
-
-	// Second variable must be "ok"
-	okIdent, ok := ma.Variables[1].Element.(*java.Identifier)
-	if !ok || okIdent.Name != "ok" {
-		return "", nil, nil
-	}
-
-	// First variable is the target name (e.g., myErr)
-	targetIdent, ok := ma.Variables[0].Element.(*java.Identifier)
+	boolean, ok := ma.Variables[1].Element.(*java.Identifier)
 	if !ok {
-		return "", nil, nil
+		return nil
 	}
-
-	// The expression being asserted must be an error.
-	// Check type info first; fall back to name heuristic.
-	if !looksLikeError(ta.Left.Element) {
-		return "", nil, nil
+	// Known non-error operands are unrelated assertions, not failed migrations.
+	typ := matcher.TypeOfExpression(ta.Left.Element)
+	if cls, resolved := typ.(*java.JavaTypeClass); resolved && cls.Kind != "" && cls.FullyQualifiedName != "error" && !errorsAsHasErrorMethod(cls) {
+		return nil
 	}
-
-	// Extract the type from the type assertion (inside the ControlParentheses)
-	if ta.AssertedType == nil {
-		return "", nil, nil
-	}
-	typeExpr := ta.AssertedType.Tree.Element
-
-	return targetIdent.Name, typeExpr, ta.Left.Element
+	return &errorsAsCandidate{target, boolean, ta, ma, cond}
 }
 
-// Reports whether the expression is assignable to error, deciding from the
-// resolved type when present and otherwise from the "err" naming convention.
-func looksLikeError(expr java.Expression) bool {
-	ident, ok := expr.(*java.Identifier)
+func (v *useErrorsAsVisitor) VisitStatementWithInit(swi *golang.StatementWithInit, p any) java.J {
+	// Recurse once, retaining any independent conversions in branch bodies.
+	swi = v.GoVisitor.VisitStatementWithInit(swi, p).(*golang.StatementWithInit)
+	c := errorsAsMatch(swi)
+	if c == nil {
+		return swi
+	}
+	reason := v.fileReason
+	if reason == "" {
+		reason = v.candidateReason(swi, c)
+	}
+	if reason != "" {
+		v.hold(swi, c, reason, p)
+		return swi
+	}
+
+	// Reuse the original variable's type and FieldType, including the binding
+	// owner used by references in both branches. Only tree IDs/prefixes are new.
+	target := *c.target
+	target.ID = uuid.New()
+	target.Prefix = java.SingleSpace
+	ref := target
+	ref.ID = uuid.New()
+	ref.Prefix = java.EmptySpace
+	call, ok := errorsAsTmpl.Instantiate(template.NewMatchResult().
+		Bind(errorsAsErr, c.assertion.Left.Element).Bind(errorsAsTarget, &ref)).(*java.MethodInvocation)
+	if !ok || len(call.Arguments.Elements) != 2 {
+		v.hold(swi, c, "could not instantiate attributed stdlib errors.As", p)
+		return swi
+	}
+	address, ok := call.Arguments.Elements[1].Element.(*golang.Unary)
 	if !ok {
+		v.hold(swi, c, "could not instantiate attributed target address", p)
+		return swi
+	}
+	// Go's LST type model erases pointer layers. Template identifier captures
+	// preserve the binding, but cannot infer the surrounding & expression.
+	typedAddress := *address
+	typedAddress.Type = target.Type
+	typedCall := *call
+	typedCall.Arguments.Elements = append([]java.RightPadded[java.Expression](nil), call.Arguments.Elements...)
+	typedCall.Arguments.Elements[1].Element = &typedAddress
+	call = &typedCall
+	decl := &java.VariableDeclarations{ID: uuid.New(), Prefix: java.MakeSpace(nil, "\n"),
+		Markers:   java.MakeMarkers(uuid.New(), []java.Marker{golang.VarKeyword{Ident: uuid.New()}}),
+		TypeExpr:  lstutil.SetExprPrefix(c.assertion.AssertedType.Tree.Element, java.SingleSpace),
+		Variables: []java.RightPadded[*java.VariableDeclarator]{{Element: &java.VariableDeclarator{ID: uuid.New(), Name: &target}}},
+	}
+	okIdent := *c.ok
+	okIdent.Prefix = java.SingleSpace
+	init := &java.Assignment{ID: uuid.New(), Markers: c.init.Markers, Variable: &okIdent, Type: c.ok.Type,
+		Value: java.LeftPadded[java.Expression]{Before: java.SingleSpace, Element: lstutil.SetExprPrefix(call, java.SingleSpace)}}
+	inner := *swi
+	inner.Prefix = java.MakeSpace(nil, "\n")
+	inner.Init.Element = init
+	block := &java.Block{ID: uuid.New(), Prefix: swi.Prefix, Statements: []java.RightPadded[java.Statement]{{Element: decl}, {Element: &inner}}, End: java.MakeSpace(nil, "\n")}
+	result := format.AutoFormat(block, p, nil, v.Cursor().Parent()).(java.J)
+	recipegolang.MaybeAddImport(v, "errors", nil, false)
+	return result
+}
+
+func (v *useErrorsAsVisitor) candidateReason(swi *golang.StatementWithInit, c *errorsAsCandidate) string {
+	if v.Cursor().Parent() == nil {
+		return "assertion has no enclosing block"
+	}
+	if _, ok := v.Cursor().Parent().Value().(*java.Block); !ok {
+		return "unsupported labeled or else-if assertion"
+	}
+	if c.target.Name == "_" {
+		return "blank assertion target is not addressable"
+	}
+	operand, ok := c.assertion.Left.Element.(*java.Identifier)
+	if !ok {
+		return "unsupported non-identifier operand"
+	}
+	if !errorsAsErrorType(operand.Type) {
+		return "operand error assignability is unresolved"
+	}
+	if c.target.Name == operand.Name {
+		return "target declaration would shadow the original operand"
+	}
+	if c.condition.Condition == nil {
+		return "unsupported assertion condition"
+	}
+	cond, ok := c.condition.Condition.Tree.Element.(*java.Identifier)
+	if !ok || c.ok.Name != "ok" || cond.Name != c.ok.Name {
+		return "unsupported assertion condition"
+	}
+	if c.target.Type == nil || c.target.FieldType == nil || c.ok.Type == nil || c.ok.FieldType == nil {
+		return "assertion binding attribution is incomplete"
+	}
+	typ, ok := c.target.Type.(*java.JavaTypeClass)
+	if !ok || len(typ.TypeParameters) != 0 {
+		return "target type is unresolved or generic"
+	}
+	// Interfaces are valid As targets even without an Error method. Concrete
+	// types must carry a resolved error method set; names alone are no proof.
+	if typ.Kind != "Interface" && !errorsAsErrorType(typ) {
+		return "concrete target does not provably implement error"
+	}
+	comments := visitor.Init(&errorsAsComments{})
+	comments.Visit(c.init, nil)
+	if comments.found || len(swi.Init.After.Comments()) != 0 {
+		return "comments in assertion initializer cannot be safely relocated"
+	}
+	return ""
+}
+func (v *useErrorsAsVisitor) hold(swi *golang.StatementWithInit, c *errorsAsCandidate, reason string, p any) {
+	if ctx, ok := p.(*recipe.ExecutionContext); ok {
+		key := "org.openrewrite.golang.UseErrorsAs.held:" + v.sourcePath + ":" + swi.ID.String()
+		if _, seen := ctx.GetMessage(key); seen {
+			return
+		}
+		ctx.PutMessage(key, true)
+		ErrorsAsHeldAssertions.InsertRow(ctx, ErrorsAsHeldAssertion{v.sourcePath, strings.TrimSpace(printer.Print(c.init)), reason})
+	}
+}
+
+type errorsAsComments struct {
+	visitor.GoVisitor
+	found bool
+}
+
+func (v *errorsAsComments) VisitSpace(s java.Space, p any) java.Space {
+	if len(s.Comments()) > 0 {
+		v.found = true
+	}
+	return s
+}
+
+func errorsAsErrorType(t java.JavaType) bool {
+	cls, ok := t.(*java.JavaTypeClass)
+	if !ok || len(cls.TypeParameters) != 0 {
 		return false
 	}
-	// A resolved type is decisive: an `any`/`interface{}` value is not assignable
-	// to error, so errors.As would not compile.
-	if ident.Type != nil {
-		return matcher.IsAssignableTo(ident.Type, "error")
-	}
-	// Fall back to name convention only when the type is unresolved.
-	return ident.Name == "err"
+	return errorsAsHasErrorMethod(cls)
 }
 
-// buildVarDecl constructs: var varName typeExpr
-func buildVarDecl(varName string, typeExpr java.Expression, prefix java.Space) *java.VariableDeclarations {
-	return &java.VariableDeclarations{
-		ID:       uuid.New(),
-		Prefix:   prefix,
-		Markers:  java.MakeMarkers(uuid.New(), []java.Marker{golang.VarKeyword{Ident: uuid.New()}}),
-		TypeExpr: lstutil.SetExprPrefix(typeExpr, java.SingleSpace),
-		Variables: []java.RightPadded[*java.VariableDeclarator]{
-			{
-				Element: &java.VariableDeclarator{
-					ID: uuid.New(),
-					Name: &java.Identifier{
-						ID:     uuid.New(),
-						Prefix: java.SingleSpace,
-						Name:   varName,
-					},
-				},
-			},
-		},
+func errorsAsHasErrorMethod(cls *java.JavaTypeClass) bool {
+	for _, m := range cls.Methods {
+		if m != nil && m.Name == "Error" && len(m.ParameterTypes) == 0 && matcher.IsString(m.ReturnType) {
+			return true
+		}
 	}
-}
-
-// buildErrorsAsIf constructs: if errors.As(errExpr, &varName) { <original body> }
-func buildErrorsAsIf(origIf *java.If, prefix java.Space, errExpr java.Expression, varName string) *java.If {
-	instantiated := errorsAsTmpl.Instantiate(template.NewMatchResult().
-		Bind(errorsAsErr, errExpr).
-		Bind(errorsAsTarget, &java.Identifier{ID: uuid.New(), Name: varName}))
-	if instantiated == nil {
-		return origIf
-	}
-	errorsAsCall := lstutil.SetExprPrefix(instantiated.(java.Expression), java.SingleSpace)
-
-	return &java.If{
-		ID:     uuid.New(),
-		Prefix: prefix,
-		Condition: &java.ControlParentheses{
-			ID:   uuid.New(),
-			Tree: java.RightPadded[java.Expression]{Element: errorsAsCall},
-		},
-		ThenPart: origIf.ThenPart,
-		ElsePart: origIf.ElsePart,
-	}
+	return false
 }
 
 var (
 	errorsAsErr    = template.Expr("err").WithType("error")
 	errorsAsTarget = template.Ident("target")
-	errorsAsTmpl   = template.ExpressionTemplate(
-		fmt.Sprintf("errors.As(%s, &%s)", errorsAsErr, errorsAsTarget)).
-		Captures(errorsAsErr, errorsAsTarget).
-		Imports("errors").
-		Build()
+	errorsAsTmpl   = template.ExpressionTemplate(fmt.Sprintf("errors.As(%s, &%s)", errorsAsErr, errorsAsTarget)).Captures(errorsAsErr, errorsAsTarget).Imports("errors").Build()
 )

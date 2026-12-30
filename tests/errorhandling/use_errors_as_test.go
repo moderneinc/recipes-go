@@ -14,6 +14,7 @@ import (
 func TestUseErrorsAsCommaOkIf(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.UseErrorsAs{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\n\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -36,9 +37,11 @@ func TestUseErrorsAsCommaOkIf(t *testing.T) {
 			func (e *MyError) Error() string { return e.msg }
 
 			func f(err error) {
-				var myErr *MyError
-				if errors.As(err, &myErr) {
-					println(myErr.msg)
+				{
+					var myErr *MyError
+					if ok := errors.As(err, &myErr); ok {
+						println(myErr.msg)
+					}
 				}
 			}
 		`),
@@ -48,6 +51,7 @@ func TestUseErrorsAsCommaOkIf(t *testing.T) {
 func TestUseErrorsAsNoChangeNonCommaOk(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.UseErrorsAs{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\n\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -63,6 +67,7 @@ func TestUseErrorsAsNoChangeNonCommaOk(t *testing.T) {
 func TestUseErrorsAsNoChangeNoInit(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.UseErrorsAs{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\n\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -79,6 +84,7 @@ func TestUseErrorsAsNoChangeNoInit(t *testing.T) {
 func TestUseErrorsAsNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.UseErrorsAs{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\n\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
