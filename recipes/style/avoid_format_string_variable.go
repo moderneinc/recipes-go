@@ -54,23 +54,23 @@ func (v *avoidFormatStringVariableVisitor) VisitMethodInvocation(mi *java.Method
 		return mi
 	}
 
+	formatIndex := 0
 	switch mi.Name.Name {
-	case "Sprintf", "Errorf", "Printf", "Fprintf":
+	case "Sprintf", "Errorf", "Printf":
+	case "Fprintf":
+		// The writer comes before the format string.
+		formatIndex = 1
 	default:
 		return mi
 	}
 
-	// Must have at least one argument (the format string)
-	if len(mi.Arguments.Elements) == 0 {
+	if len(mi.Arguments.Elements) <= formatIndex {
 		return mi
 	}
 
-	// The first argument must NOT be a string literal
-	firstArg := mi.Arguments.Elements[0].Element
-	if _, isLiteral := firstArg.(*java.Literal); isLiteral {
+	if _, isLiteral := mi.Arguments.Elements[formatIndex].Element.(*java.Literal); isLiteral {
 		return mi
 	}
 
-	mi = mi.WithMarkers(java.MarkupWarn(mi.Markers, "format string is a variable, not a literal; potential format string vulnerability"))
-	return mi
+	return mi.WithMarkers(java.MarkupWarn(mi.Markers, "This format string isn't a literal. If it contains user input, any `%` in that input is read as a formatting directive. Pass the input as an argument to `%s` instead."))
 }

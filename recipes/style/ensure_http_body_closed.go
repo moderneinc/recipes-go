@@ -7,6 +7,7 @@ package style
 import (
 	"github.com/google/uuid"
 	"github.com/moderneinc/recipes-go/diagnostic"
+	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
@@ -14,7 +15,8 @@ import (
 )
 
 // EnsureHttpBodyClosed finds assignments of a `*http.Response` and inserts
-// `defer resp.Body.Close()` after the assignment.
+// `defer resp.Body.Close()` once the response is known to be non-nil, unless a
+// defer already releases it.
 type EnsureHttpBodyClosed struct {
 	recipe.Base
 }
@@ -46,7 +48,7 @@ func (v *ensureHttpBodyClosedVisitor) VisitBlock(block *java.Block, p any) java.
 	block = v.GoVisitor.VisitBlock(block, p).(*java.Block)
 	return insertDefer(block, isHttpResponse, hasDeferBodyCloseAfter,
 		func(a acquisition, acquire java.Statement) *golang.Defer {
-			return buildDeferBodyClose(a.varName, acquire)
+			return buildDeferBodyClose(a, acquire)
 		})
 }
 
@@ -54,53 +56,51 @@ func isHttpResponse(a acquisition) bool {
 	return typeIs(a.varType, "net/http.Response")
 }
 
-// hasDeferBodyCloseAfter checks if any statement after index i is
-// defer varName.Body.Close().
+// hasDeferBodyCloseAfter reports whether any statement after index i defers
+// something naming varName, wherever that defer sits. A bare Close, a closure
+// around one and a helper such as `closeResponse(resp)` are all the author's own
+// cleanup, and a close added on top of one of them is redundant at best.
 func hasDeferBodyCloseAfter(stmts []java.RightPadded[java.Statement], i int, varName string) bool {
 	for j := i + 1; j < len(stmts); j++ {
-		d, ok := stmts[j].Element.(*golang.Defer)
-		if !ok {
-			continue
-		}
-		if matchesDeferBodyClose(d, varName) {
+		found := false
+		visitor.Walk(stmts[j].Element, func(t java.Tree) bool {
+			d, isDefer := t.(*golang.Defer)
+			if !isDefer {
+				return true
+			}
+			found = referencesVar(d, varName)
+			return !found
+		})
+		if found {
 			return true
 		}
 	}
 	return false
 }
 
-// matchesDeferBodyClose returns true if the defer calls varName.Body.Close().
-func matchesDeferBodyClose(d *golang.Defer, varName string) bool {
-	mi, ok := d.Expr.(*java.MethodInvocation)
-	if !ok || mi.Name.Name != "Close" {
-		return false
-	}
-	if mi.Select == nil {
-		return false
-	}
-	// The select should be varName.Body (a FieldAccess)
-	fa, ok := mi.Select.Element.(*java.FieldAccess)
-	if !ok {
-		return false
-	}
-	if fa.Name.Element.Name != "Body" {
-		return false
-	}
-	ident, ok := fa.Target.(*java.Identifier)
-	if !ok {
-		return false
-	}
-	return ident.Name == varName
+// referencesVar reports whether varName appears anywhere in t.
+func referencesVar(t java.Tree, varName string) bool {
+	found := false
+	visitor.Walk(t, func(n java.Tree) bool {
+		if id, ok := n.(*java.Identifier); ok && id.Name == varName {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
-// buildDeferBodyClose builds `defer varName.Body.Close()`.
-func buildDeferBodyClose(varName string, originalStmt java.Statement) *golang.Defer {
+// buildDeferBodyClose builds `defer varName.Body.Close()`. The response type
+// resolves the Body field, and Body's own type the Close method.
+func buildDeferBodyClose(a acquisition, originalStmt java.Statement) *golang.Defer {
 	prefix := stmtPrefix(originalStmt)
 
 	respIdent := &java.Identifier{
 		ID:   uuid.New(),
-		Name: varName,
+		Name: a.varName,
+		Type: a.varType,
 	}
+	bodyType := lstutil.FieldOn(a.varType, "Body")
 	bodyAccess := &java.FieldAccess{
 		ID:     uuid.New(),
 		Target: respIdent,
@@ -108,8 +108,10 @@ func buildDeferBodyClose(varName string, originalStmt java.Statement) *golang.De
 			Element: &java.Identifier{
 				ID:   uuid.New(),
 				Name: "Body",
+				Type: bodyType,
 			},
 		},
+		Type: bodyType,
 	}
 	closeIdent := &java.Identifier{
 		ID:   uuid.New(),
@@ -123,6 +125,7 @@ func buildDeferBodyClose(varName string, originalStmt java.Statement) *golang.De
 		Arguments: java.Container[java.Expression]{
 			Before: java.EmptySpace,
 		},
+		MethodType: lstutil.MethodOn(bodyType, "Close"),
 	}
 	return &golang.Defer{
 		ID:     uuid.New(),

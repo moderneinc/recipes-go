@@ -32,7 +32,7 @@ func TestFindLockInForLoop(t *testing.T) {
 
 			func f(mu *sync.Mutex) {
 				for i := 0; i < 10; i++ {
-					/*~~(lock acquisition in loop; consider locking once outside the loop)~~>*/mu.Lock()
+					/*~~(Taking the lock on every pass through the loop can slow down other goroutines that need it. Lock once, before the loop.)~~>*/mu.Lock()
 					mu.Unlock()
 				}
 			}
@@ -61,7 +61,7 @@ func TestFindRLockInRangeLoop(t *testing.T) {
 
 			func f(mu *sync.RWMutex, items []string) {
 				for range items {
-					/*~~(lock acquisition in loop; consider locking once outside the loop)~~>*/mu.RLock()
+					/*~~(Taking the lock on every pass through the loop can slow down other goroutines that need it. Lock once, before the loop.)~~>*/mu.RLock()
 					mu.RUnlock()
 				}
 			}

@@ -60,8 +60,7 @@ func (v *optimizeCopyInLoopVisitor) VisitMethodInvocation(mi *java.MethodInvocat
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "copy in loop; consider reusing buffer outside loop"),
+	return mi.WithMarkers(
+		java.MarkupInfo(mi.Markers, "This copies data on every pass through the loop. One buffer declared before the loop may be enough."),
 	)
-	return mi
 }

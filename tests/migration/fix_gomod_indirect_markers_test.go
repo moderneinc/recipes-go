@@ -153,6 +153,103 @@ func TestFixGoModIndirectNestedModulesBindToLongestPath(t *testing.T) {
 	)
 }
 
+func TestFixGoModIndirectScopesImportsPerModule(t *testing.T) {
+	// given a parent module that imports example.com/dep and a nested module sub/
+	//       that does not, with sub/go.mod requiring example.com/dep // indirect
+	spec := test.NewRecipeSpec().WithRecipe(&migration.FixGoModIndirectMarkers{})
+
+	// when the recipe runs over both modules
+	// then sub/go.mod keeps example.com/dep // indirect; only the parent marks it direct
+	spec.RewriteRun(t,
+		test.GoProject("app",
+			test.GoMod(`
+				module example.com/app
+
+				go 1.22
+
+				require example.com/dep v1.0.0
+			`),
+			test.Golang(`
+				package main
+
+				import "example.com/dep"
+
+				func main() { _ = dep.A }
+			`),
+		),
+		test.GoProject("sub",
+			test.GoMod(`
+				module example.com/app/sub
+
+				go 1.22
+
+				require example.com/dep v1.0.0 // indirect
+			`).WithPath("sub/go.mod"),
+			test.Golang(`
+				package sub
+
+				func B() {}
+			`).WithPath("sub/sub.go"),
+		),
+	)
+}
+
+func TestFixGoModIndirectLeavesMalformedMarkerNeighbourIntact(t *testing.T) {
+	// given a require whose // indirect marker carries trailing garbage,
+	//       immediately followed by a normally-marked indirect require (I11)
+	spec := test.NewRecipeSpec().WithRecipe(&migration.FixGoModIndirectMarkers{})
+
+	// when / then the malformed require is left verbatim and the following
+	//            require is not commented out
+	spec.RewriteRun(t,
+		test.GoProject("app",
+			test.GoMod(`
+				module example.com/app
+
+				go 1.22
+
+				require (
+					github.com/foo/mangled v1.0.0 // indirect; junk
+					github.com/foo/bar v1.2.3 // indirect
+				)
+			`),
+			test.Golang(`
+				package main
+
+				func main() {}
+			`),
+		),
+	)
+}
+
+func TestFixGoModIndirectLeavesRequireWithNonIndirectComment(t *testing.T) {
+	// given an unimported require carrying a non-indirect trailing comment,
+	//       immediately followed by another require
+	spec := test.NewRecipeSpec().WithRecipe(&migration.FixGoModIndirectMarkers{})
+
+	// when / then no marker is appended after the existing comment (which would
+	//            comment out the next require), and the neighbour stays intact
+	spec.RewriteRun(t,
+		test.GoProject("app",
+			test.GoMod(`
+				module example.com/app
+
+				go 1.22
+
+				require (
+					github.com/foo/pinned v1.0.0 // keep this pin
+					github.com/foo/bar v1.2.3 // indirect
+				)
+			`),
+			test.Golang(`
+				package main
+
+				func main() {}
+			`),
+		),
+	)
+}
+
 func TestFixGoModIndirectNoChangeWhenAlreadyCorrect(t *testing.T) {
 	// given a go.mod whose markers already match usage
 	spec := test.NewRecipeSpec().WithRecipe(&migration.FixGoModIndirectMarkers{})

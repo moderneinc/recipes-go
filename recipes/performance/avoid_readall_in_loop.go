@@ -72,8 +72,7 @@ func (v *avoidReadAllInLoopVisitor) VisitMethodInvocation(mi *java.MethodInvocat
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupWarn(mi.Markers, "ReadAll in loop; reads entire content into memory each iteration"),
+	return mi.WithMarkers(
+		java.MarkupWarn(mi.Markers, "`ReadAll` loads the entire content into memory, and this loop does that on every pass."),
 	)
-	return mi
 }

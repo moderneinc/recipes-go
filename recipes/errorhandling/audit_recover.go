@@ -57,8 +57,7 @@ func (v *auditRecoverVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "recover() catches panics; ensure it is in a deferred function"),
+	return mi.WithMarkers(
+		java.MarkupInfo(mi.Markers, "`recover` only stops a panic when a deferred function calls it directly. This call is outside any `defer`, so it does nothing unless the function around it is deferred."),
 	)
-	return mi
 }

@@ -161,22 +161,19 @@ func buildMapVarDecl(name string, call *java.MethodInvocation, prefix java.Space
 		Name: name,
 	}
 	init := &java.LeftPadded[java.Expression]{
-		Before:  java.Space{Whitespace: " "},
+		Before:  java.MakeSpace(nil, " "),
 		Element: &cleanCall,
 	}
 	vd := &java.VariableDeclarator{
 		ID:          uuid.New(),
-		Prefix:      java.Space{Whitespace: " "},
+		Prefix:      java.MakeSpace(nil, " "),
 		Name:        nameIdent,
 		Initializer: init,
 	}
 	return &java.VariableDeclarations{
-		ID:     uuid.New(),
-		Prefix: prefix,
-		Markers: java.Markers{
-			ID:      uuid.New(),
-			Entries: []java.Marker{golang.VarKeyword{Ident: uuid.New()}},
-		},
+		ID:      uuid.New(),
+		Prefix:  prefix,
+		Markers: java.MakeMarkers(uuid.New(), []java.Marker{golang.VarKeyword{Ident: uuid.New()}}),
 		Variables: []java.RightPadded[*java.VariableDeclarator]{
 			{Element: vd},
 		},
@@ -188,11 +185,13 @@ func buildMapVarDecl(name string, call *java.MethodInvocation, prefix java.Space
 func replaceMapMakeInLoop(loopStmt java.Statement, mi mapMakeInfo) java.Statement {
 	switch loop := loopStmt.(type) {
 	case *java.ForLoop:
-		newBody := replaceMapMakeInBody(loop.Body, mi)
-		return loop.WithBody(newBody)
+		body := loop.Body
+		body.Element = replaceMapMakeInBody(loop.Body.Element.(*java.Block), mi)
+		return loop.WithBody(body)
 	case *java.ForEachLoop:
-		newBody := replaceMapMakeInBody(loop.Body, mi)
-		return loop.WithBody(newBody)
+		body := loop.Body
+		body.Element = replaceMapMakeInBody(loop.Body.Element.(*java.Block), mi)
+		return loop.WithBody(body)
 	}
 	return loopStmt
 }

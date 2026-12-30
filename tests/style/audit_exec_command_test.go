@@ -28,7 +28,7 @@ func TestAuditExecCommand(t *testing.T) {
 			import "os/exec"
 
 			func f() {
-				/*~~(exec.Command call; ensure arguments are not from untrusted input)~~>*/exec.Command("ls", "-la")
+				/*~~(This runs an external command. Untrusted input in its arguments can lead to command injection, so validate it first.)~~>*/exec.Command("ls", "-la")
 			}
 		`),
 	)

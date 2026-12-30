@@ -53,8 +53,7 @@ func (v *auditTestFatalVisitor) VisitMethodInvocation(mi *java.MethodInvocation,
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "t.Fatal call found; consider t.Error in goroutines"),
+	return mi.WithMarkers(
+		java.MarkupInfo(mi.Markers, "`t."+mi.Name.Name+"` only stops the test from the goroutine that runs it. In any other goroutine, call `t.Error` and return."),
 	)
-	return mi
 }

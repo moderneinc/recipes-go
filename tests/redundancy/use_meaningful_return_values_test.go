@@ -24,7 +24,7 @@ func TestUseMeaningfulReturnValues(t *testing.T) {
 			package main
 
 			func f() (error, error) {
-				/*~~(all return values are nil; possible missing error or result)~~>*/return nil, nil
+				/*~~(Every value here is `+"`nil`"+`, so the caller gets neither a result nor an error. One of them may be missing.)~~>*/return nil, nil
 			}
 		`),
 	)

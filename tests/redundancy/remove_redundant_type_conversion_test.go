@@ -87,9 +87,7 @@ func TestRemoveRedundantTypeConversionKeepsRealConversions(t *testing.T) {
 	)
 }
 
-// int and float64 share their attributed type with int32 and complex128, so a
-// conversion to either is left alone even when it looks redundant.
-func TestRemoveRedundantTypeConversionSkipsAmbiguousTargets(t *testing.T) {
+func TestRemoveRedundantTypeConversionIntAndFloat(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&redundancy.RemoveRedundantTypeConversion{})
 	spec.RewriteRun(t,
 		test.Golang(`
@@ -97,6 +95,32 @@ func TestRemoveRedundantTypeConversionSkipsAmbiguousTargets(t *testing.T) {
 
 			func f(i int, d float64) (int, float64) {
 				return int(i), float64(d)
+			}
+		`, `
+			package main
+
+			func f(i int, d float64) (int, float64) {
+				return i, d
+			}
+		`),
+	)
+}
+
+// byte and uint8 name one type, as do rune and int32.
+func TestRemoveRedundantTypeConversionAliasPair(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&redundancy.RemoveRedundantTypeConversion{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			func f(u uint8, i int32) (byte, rune) {
+				return byte(u), rune(i)
+			}
+		`, `
+			package main
+
+			func f(u uint8, i int32) (byte, rune) {
+				return u, i
 			}
 		`),
 	)
@@ -111,6 +135,78 @@ func TestRemoveRedundantTypeConversionKeepsLiteralConversion(t *testing.T) {
 
 			func f() string {
 				return string("x")
+			}
+		`),
+	)
+}
+
+func TestRemoveRedundantTypeConversionKeepsQualifiedUntypedConstConversion(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&redundancy.RemoveRedundantTypeConversion{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			import "math"
+
+			func sink(v any) {}
+
+			func f() {
+				sink(uint16(math.MaxUint16))
+			}
+		`),
+	)
+}
+
+func TestRemoveRedundantTypeConversionKeepsPackageUntypedConstConversion(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&redundancy.RemoveRedundantTypeConversion{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			const maxU16 = 1<<16 - 1
+
+			func sink(v any) {}
+
+			func f() {
+				sink(uint16(maxU16))
+			}
+		`),
+	)
+}
+
+func TestRemoveRedundantTypeConversionKeepsNumericLiteralConversion(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&redundancy.RemoveRedundantTypeConversion{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			func sink(v any) {}
+
+			func f() {
+				sink(uint16(65535))
+			}
+		`),
+	)
+}
+
+func TestRemoveRedundantTypeConversionTypedConst(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&redundancy.RemoveRedundantTypeConversion{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			const maxU16 uint16 = 1<<16 - 1
+
+			func f() uint16 {
+				return uint16(maxU16)
+			}
+		`, `
+			package main
+
+			const maxU16 uint16 = 1<<16 - 1
+
+			func f() uint16 {
+				return maxU16
 			}
 		`),
 	)

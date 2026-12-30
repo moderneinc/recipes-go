@@ -28,7 +28,7 @@ func TestAvoidOsExit(t *testing.T) {
 			import "os"
 
 			func main() {
-				/*~~(os.Exit bypasses deferred functions and cleanup)~~>*/os.Exit(1)
+				/*~~(`+"`os.Exit`"+` ends the program right away, so deferred functions and their cleanup never run.)~~>*/os.Exit(1)
 			}
 		`),
 	)

@@ -57,7 +57,9 @@ func (v *useCommaOkTypeAssertionVisitor) VisitBlock(block *java.Block, p any) ja
 			continue
 		}
 
-		if _, isAssertion := assign.Value.Element.(*golang.TypeAssertion); !isAssertion {
+		// RHS must be a type assertion
+		_, isAssertion := assign.Value.Element.(*golang.TypeAssertion)
+		if !isAssertion {
 			newStmts = append(newStmts, rp)
 			continue
 		}

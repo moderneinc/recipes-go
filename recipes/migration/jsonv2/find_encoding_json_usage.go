@@ -5,6 +5,7 @@
 package jsonv2
 
 import (
+	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
 	"strings"
 
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
@@ -22,7 +23,7 @@ type EncodingJsonUsageRow struct {
 	Suggestion string
 }
 
-var encodingJsonUsageTable = recipe.NewDataTable[EncodingJsonUsageRow](
+var EncodingJsonUsageTable = recipe.NewDataTable[EncodingJsonUsageRow](
 	"org.openrewrite.golang.migration.table.EncodingJsonUsage",
 	"encoding/json usage for the v2 migration",
 	"Every encoding/json touchpoint that an encoding/json/v2 migration must address.",
@@ -57,7 +58,7 @@ func (r *FindEncodingJsonUsage) Description() string {
 func (r *FindEncodingJsonUsage) Tags() []string { return []string{"migration", "json"} }
 
 func (r *FindEncodingJsonUsage) DataTables() []recipe.DataTableDescriptor {
-	return []recipe.DataTableDescriptor{encodingJsonUsageTable.Descriptor()}
+	return []recipe.DataTableDescriptor{EncodingJsonUsageTable.Descriptor()}
 }
 
 func (r *FindEncodingJsonUsage) Editor() recipe.TreeVisitor {
@@ -166,7 +167,7 @@ func receiverBaseTypeName(md *golang.MethodDeclaration) string {
 
 func (v *findEncodingJsonUsageVisitor) VisitImport(imp *java.Import, p any) java.J {
 	imp = v.GoVisitor.VisitImport(imp, p).(*java.Import)
-	if path, ok := importPath(imp); ok && path == "encoding/json" {
+	if imp.Path() == "encoding/json" {
 		v.insertRow(p, "import", "encoding/json", importAlias(imp), "rewrite the import to encoding/json/v2")
 	}
 	return imp
@@ -311,7 +312,7 @@ func (v *findEncodingJsonUsageVisitor) insertRow(p any, category, api, detail, s
 	if !ok {
 		return
 	}
-	encodingJsonUsageTable.InsertRow(ctx, EncodingJsonUsageRow{
+	EncodingJsonUsageTable.InsertRow(ctx, EncodingJsonUsageRow{
 		SourcePath: v.sourcePath,
 		Category:   category,
 		API:        api,
@@ -405,35 +406,49 @@ func classifyJsonType(name string) (category, suggestion string) {
 func classifyOmitempty(fieldType java.JavaType) string {
 	base := "v2 omits empty JSON values, not Go zero values"
 	if fq, ok := fieldType.(java.FullyQualified); ok {
-		switch fq.GetFullyQualifiedName() {
+		name := fq.GetFullyQualifiedName()
+		switch name {
 		case "time.Time", "time.Duration":
-			return base + "; " + fq.GetFullyQualifiedName() + " is a known divergence, switch to omitzero"
+			return base + "; " + name + " is a known divergence, switch to omitzero"
 		}
-		return base + "; the named type " + fq.GetFullyQualifiedName() + " may diverge (structs and custom marshalers), verify and consider omitzero"
+		// A predeclared type is attributed by its Go name, so it reaches here as
+		// a FullyQualified rather than as a primitive.
+		if lstutil.GoBasicTypes[name] {
+			return basicOmitempty(base, name)
+		}
+		return base + "; the named type " + name + " may diverge (structs and custom marshalers), verify and consider omitzero"
 	}
 	if pr, ok := fieldType.(*java.JavaTypePrimitive); ok {
-		if pr.Keyword == "String" {
-			return base + ", but a string field is unaffected (both omit \"\")"
-		}
-		return base + "; a bool or number field diverges (v2 keeps false/0), switch to omitzero"
+		return basicOmitempty(base, strings.ToLower(pr.Keyword))
 	}
 	return base + "; verify this field and consider omitzero"
 }
 
+// basicOmitempty tailors the suggestion for a predeclared field type.
+func basicOmitempty(base, name string) string {
+	if name == "string" {
+		return base + ", but a string field is unaffected (both omit \"\")"
+	}
+	return base + "; a bool or number field diverges (v2 keeps false/0), switch to omitzero"
+}
+
 // The v1 encoding/json types whose jsonv2 definitions are aliases into other
-// packages, which the type system leaves unresolved, so a v1 dot import detects
-// them by name rather than through type attribution.
-var jsonV2AliasTypeNames = map[string]bool{
-	"RawMessage":  true,
-	"Marshaler":   true,
-	"Unmarshaler": true,
+// packages, by the type each aliases. A toolchain that builds encoding/json on
+// v2, as Go 1.27 does and GOEXPERIMENT=jsonv2 did before it, resolves them to
+// that type; one that leaves them unresolved has a v1 dot import detect them by
+// name.
+var jsonV2AliasTypeNames = map[string]string{
+	"RawMessage":  "encoding/json/jsontext.Value",
+	"Marshaler":   "encoding/json/v2.Marshaler",
+	"Unmarshaler": "encoding/json/v2.Unmarshaler",
 }
 
 // Returns the encoding/json type named by a bare (unqualified) type identifier,
 // unwrapping a single pointer. Bare json identifiers only occur under a dot
 // import; qualified references are FieldAccess nodes. Concrete types resolve
 // through the type system, while the RawMessage/Marshaler/Unmarshaler aliases
-// come back unresolved and are matched by name under a v1 dot import.
+// resolve to the v2 types they alias or come back unresolved, and are matched
+// by name under a v1 dot import.
 func bareJsonTypeName(expr java.Expression, dotImportsV1 bool) (string, bool) {
 	if pt, ok := expr.(*golang.PointerType); ok {
 		expr = pt.Elem
@@ -444,12 +459,16 @@ func bareJsonTypeName(expr java.Expression, dotImportsV1 bool) (string, bool) {
 	}
 	if fq, ok := id.Type.(java.FullyQualified); ok {
 		const prefix = "encoding/json."
-		if name := fq.GetFullyQualifiedName(); strings.HasPrefix(name, prefix) {
+		name := fq.GetFullyQualifiedName()
+		if strings.HasPrefix(name, prefix) {
 			return strings.TrimPrefix(name, prefix), true
+		}
+		if dotImportsV1 && jsonV2AliasTypeNames[id.Name] == name {
+			return id.Name, true
 		}
 		return "", false
 	}
-	if dotImportsV1 && jsonV2AliasTypeNames[id.Name] {
+	if dotImportsV1 && jsonV2AliasTypeNames[id.Name] != "" {
 		return id.Name, true
 	}
 	return "", false
@@ -511,7 +530,7 @@ func localJsonPackage(cu *golang.CompilationUnit) string {
 		return ""
 	}
 	for _, imp := range cu.Imports.Elements {
-		if path, ok := importPath(imp.Element); ok && path == "encoding/json" {
+		if imp.Element.Path() == "encoding/json" {
 			if alias := importAlias(imp.Element); alias != "" {
 				return alias
 			}
@@ -519,18 +538,6 @@ func localJsonPackage(cu *golang.CompilationUnit) string {
 		}
 	}
 	return ""
-}
-
-// importPath returns the unquoted path of an import, e.g. "encoding/json".
-func importPath(imp *java.Import) (string, bool) {
-	lit, ok := imp.Qualid.(*java.Literal)
-	if !ok {
-		return "", false
-	}
-	if s, ok := lit.Value.(string); ok {
-		return s, true
-	}
-	return strings.Trim(lit.Source, "`\""), true
 }
 
 // importAlias returns the import alias, or an empty string when unaliased.

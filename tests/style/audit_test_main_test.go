@@ -33,7 +33,7 @@ func TestAuditTestMain(t *testing.T) {
 				"testing"
 			)
 
-			func /*~~(TestMain overrides default test execution)~~>*/TestMain(m *testing.M) {
+			func /*~~(`+"`TestMain`"+` takes over how every test in this package runs.)~~>*/TestMain(m *testing.M) {
 				os.Exit(m.Run())
 			}
 		`),

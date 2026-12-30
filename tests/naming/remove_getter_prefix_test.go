@@ -27,7 +27,7 @@ func TestRemoveGetterPrefix(t *testing.T) {
 
 			type User struct{}
 
-			func (u *User) /*~~(callers of GetName must be updated to use Name)~~>*/Name() string {
+			func (u *User) /*~~(This method was renamed from `+"`GetName`"+`, but its callers were not updated. Change them to call `+"`Name`"+`.)~~>*/Name() string {
 				return ""
 			}
 		`),

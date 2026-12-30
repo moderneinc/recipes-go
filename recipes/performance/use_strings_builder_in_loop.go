@@ -6,9 +6,11 @@ package performance
 
 import (
 	"github.com/google/uuid"
+	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
-	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
+	recipegolang "github.com/openrewrite/rewrite/rewrite-go/pkg/recipe/golang"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
@@ -43,7 +45,6 @@ func (r *UseStringsBuilderInLoop) Editor() recipe.TreeVisitor {
 
 type useStringsBuilderInLoopVisitor struct {
 	visitor.GoVisitor
-	needsStringsImport bool
 }
 
 // stringConcatInfo records a string += found in a loop body.
@@ -51,64 +52,6 @@ type stringConcatInfo struct {
 	stmtIdx  int             // index in loop body statement list
 	variable java.Expression // the LHS variable (e.g. "s")
 	rhs      java.Expression // the RHS expression (e.g. "item")
-}
-
-func (v *useStringsBuilderInLoopVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
-	v.needsStringsImport = false
-	cu = v.GoVisitor.VisitCompilationUnit(cu, p).(*golang.CompilationUnit)
-
-	if !v.needsStringsImport {
-		return cu
-	}
-
-	// Check if "strings" is already imported.
-	if cu.Imports != nil {
-		for _, rp := range cu.Imports.Elements {
-			if lit, ok := rp.Element.Qualid.(*java.Literal); ok {
-				if lit.Source == `"strings"` {
-					return cu
-				}
-			}
-		}
-	}
-
-	if cu.Imports != nil {
-		// Append to existing grouped imports.
-		newImport := &java.Import{
-			ID:     uuid.New(),
-			Prefix: java.Space{Whitespace: "\n\t"},
-			Qualid: &java.Literal{
-				ID:     uuid.New(),
-				Prefix: java.SingleSpace,
-				Source: `"strings"`,
-				Value:  "strings",
-			},
-		}
-		imports := *cu.Imports
-		imports.Elements = append(imports.Elements, java.RightPadded[*java.Import]{Element: newImport})
-		cu = cu.WithImports(&imports)
-	} else {
-		// No imports exist yet: create a standalone import "strings".
-		// Container.Before = space before the `import` keyword.
-		// Import has no prefix; Qualid.Prefix = space between `import` and path.
-		standaloneImport := &java.Import{
-			ID: uuid.New(),
-			Qualid: &java.Literal{
-				ID:     uuid.New(),
-				Prefix: java.SingleSpace,
-				Source: `"strings"`,
-				Value:  "strings",
-			},
-		}
-		cu = cu.WithImports(&java.Container[*java.Import]{
-			Before: java.Space{Whitespace: "\n\n"},
-			Elements: []java.RightPadded[*java.Import]{
-				{Element: standaloneImport},
-			},
-		})
-	}
-
-	return cu
 }
 
 func (v *useStringsBuilderInLoopVisitor) VisitBlock(block *java.Block, p any) java.J {
@@ -148,7 +91,7 @@ func (v *useStringsBuilderInLoopVisitor) VisitBlock(block *java.Block, p any) ja
 		newStmts = append(newStmts, java.RightPadded[java.Statement]{Element: assignStmt})
 
 		changed = true
-		v.needsStringsImport = true
+		recipegolang.MaybeAddImport(v, "strings", nil, false)
 	}
 
 	if changed {
@@ -182,43 +125,17 @@ func findStringConcats(body *java.Block) []stringConcatInfo {
 	return results
 }
 
+// The accumulator this recipe introduces. Its type comes off the template's own
+// declaration, so `builder.String()` and `builder.WriteString()` carry the
+// signatures go/types recorded for strings.Builder.
+var (
+	builderDeclTmpl = template.StatementTemplate("var builder strings.Builder").Imports("strings").Build()
+	builderType     = buildBuilderVarDecl(java.EmptySpace).Variables[0].Element.Name.Type
+)
+
 // buildBuilderVarDecl constructs: var builder strings.Builder
 func buildBuilderVarDecl(prefix java.Space) *java.VariableDeclarations {
-	typeExpr := &java.FieldAccess{
-		ID:     uuid.New(),
-		Prefix: java.SingleSpace,
-		Target: &java.Identifier{
-			ID:   uuid.New(),
-			Name: "strings",
-		},
-		Name: java.LeftPadded[*java.Identifier]{
-			Element: &java.Identifier{
-				ID:   uuid.New(),
-				Name: "Builder",
-			},
-		},
-	}
-
-	nameIdent := &java.Identifier{
-		ID:   uuid.New(),
-		Name: "builder",
-	}
-
-	declarator := &java.VariableDeclarator{
-		ID:     uuid.New(),
-		Prefix: java.SingleSpace,
-		Name:   nameIdent,
-	}
-
-	return &java.VariableDeclarations{
-		ID:       uuid.New(),
-		Prefix:   prefix,
-		Markers:  java.Markers{ID: uuid.New(), Entries: []java.Marker{golang.VarKeyword{Ident: uuid.New()}}},
-		TypeExpr: typeExpr,
-		Variables: []java.RightPadded[*java.VariableDeclarator]{
-			{Element: declarator},
-		},
-	}
+	return builderDeclTmpl.Instantiate(template.NewMatchResult()).(*java.VariableDeclarations).WithPrefix(prefix)
 }
 
 // buildBuilderStringAssign constructs: s = builder.String()
@@ -231,6 +148,7 @@ func buildBuilderStringAssign(variable java.Expression, prefix java.Space) *java
 				ID:     uuid.New(),
 				Prefix: java.SingleSpace,
 				Name:   "builder",
+				Type:   builderType,
 			},
 		},
 		Name: &java.Identifier{
@@ -240,6 +158,7 @@ func buildBuilderStringAssign(variable java.Expression, prefix java.Space) *java
 		Arguments: java.Container[java.Expression]{
 			Before: java.EmptySpace,
 		},
+		MethodType: lstutil.MethodOn(builderType, "String"),
 	}
 
 	// For expression-based statements (Assignment), the leading whitespace
@@ -260,11 +179,13 @@ func buildBuilderStringAssign(variable java.Expression, prefix java.Space) *java
 func replaceAddAssignInLoop(loopStmt java.Statement, sc stringConcatInfo) java.Statement {
 	switch loop := loopStmt.(type) {
 	case *java.ForLoop:
-		newBody := replaceAddAssignInBody(loop.Body, sc)
-		return loop.WithBody(newBody)
+		body := loop.Body
+		body.Element = replaceAddAssignInBody(loop.Body.Element.(*java.Block), sc)
+		return loop.WithBody(body)
 	case *java.ForEachLoop:
-		newBody := replaceAddAssignInBody(loop.Body, sc)
-		return loop.WithBody(newBody)
+		body := loop.Body
+		body.Element = replaceAddAssignInBody(loop.Body.Element.(*java.Block), sc)
+		return loop.WithBody(body)
 	}
 	return loopStmt
 }
@@ -289,6 +210,7 @@ func replaceAddAssignInBody(body *java.Block, sc stringConcatInfo) *java.Block {
 			Element: &java.Identifier{
 				ID:   uuid.New(),
 				Name: "builder",
+				Type: builderType,
 			},
 		},
 		Name: &java.Identifier{
@@ -298,9 +220,10 @@ func replaceAddAssignInBody(body *java.Block, sc stringConcatInfo) *java.Block {
 		Arguments: java.Container[java.Expression]{
 			Before: java.EmptySpace,
 			Elements: []java.RightPadded[java.Expression]{
-				{Element: setExprPrefix(sc.rhs, java.EmptySpace)},
+				{Element: lstutil.SetExprPrefix(sc.rhs, java.EmptySpace)},
 			},
 		},
+		MethodType: lstutil.MethodOn(builderType, "WriteString"),
 	}
 
 	newStmts[sc.stmtIdx] = java.RightPadded[java.Statement]{Element: writeCall, After: rp.After}
@@ -317,22 +240,4 @@ func cloneIdentWithPrefix(expr java.Expression, prefix java.Space) java.Expressi
 		}
 	}
 	return expr
-}
-
-// setExprPrefix sets the prefix on an expression.
-func setExprPrefix(expr java.Expression, prefix java.Space) java.Expression {
-	switch n := expr.(type) {
-	case *java.Identifier:
-		return n.WithPrefix(prefix)
-	case *java.Literal:
-		return n.WithPrefix(prefix)
-	case *java.MethodInvocation:
-		return n.WithPrefix(prefix)
-	case *java.FieldAccess:
-		return n.WithPrefix(prefix)
-	case *java.MethodDeclaration:
-		return n.WithPrefix(prefix)
-	default:
-		return expr
-	}
 }

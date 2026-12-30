@@ -23,6 +23,8 @@ func exprPrefix(expr java.Expression) java.Space {
 	return expr.GetPrefix()
 }
 
+// Sets the prefix on a child for the compound kinds it lists, which is what
+// these call sites need; lstutil.SetExprPrefix sets the node's own.
 func setExprPrefix(expr java.Expression, prefix java.Space) java.Expression {
 	switch n := expr.(type) {
 	case *java.Identifier:
@@ -44,7 +46,7 @@ func setExprPrefix(expr java.Expression, prefix java.Space) java.Expression {
 		// whitespace isn't doubled.
 		return &java.Binary{
 			ID: n.ID, Prefix: prefix, Markers: n.Markers,
-			Left: setExprPrefix(n.Left, java.Space{}), Operator: n.Operator, Right: n.Right, Type: n.Type,
+			Left: setExprPrefix(n.Left, java.EmptySpace), Operator: n.Operator, Right: n.Right, Type: n.Type,
 		}
 	case *java.FieldAccess:
 		return n.WithPrefix(prefix)

@@ -28,7 +28,7 @@ func TestFindChannelCreateInForLoop(t *testing.T) {
 
 			func f() {
 				for i := 0; i < 10; i++ {
-					ch := /*~~(channel creation in loop; consider creating the channel once before the loop)~~>*/make(chan int)
+					ch := /*~~(This makes a new channel on every pass through the loop. Create it once before the loop if the passes can share it.)~~>*/make(chan int)
 					_ = ch
 				}
 			}
@@ -53,7 +53,7 @@ func TestFindChannelCreateInRangeLoop(t *testing.T) {
 
 			func f(items []string) {
 				for range items {
-					ch := /*~~(channel creation in loop; consider creating the channel once before the loop)~~>*/make(chan string)
+					ch := /*~~(This makes a new channel on every pass through the loop. Create it once before the loop if the passes can share it.)~~>*/make(chan string)
 					_ = ch
 				}
 			}

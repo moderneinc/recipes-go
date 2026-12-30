@@ -67,8 +67,7 @@ func (v *avoidInitFunctionVisitor) VisitMethodDeclaration(md *java.MethodDeclara
 		return md
 	}
 
-	md = md.WithName(md.Name.WithMarkers(
-		java.MarkupInfo(md.Name.Markers, "consider removing init function"),
+	return md.WithName(md.Name.WithMarkers(
+		java.MarkupInfo(md.Name.Markers, "`init` runs on import, so tests can't skip it and its order is implicit. Move this code into a function that is called explicitly."),
 	))
-	return md
 }

@@ -49,8 +49,7 @@ func (v *avoidReflectionVisitor) VisitMethodInvocation(mi *java.MethodInvocation
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "reflection is slow; avoid in performance-sensitive code"),
+	return mi.WithMarkers(
+		java.MarkupInfo(mi.Markers, "Reflection is slow. Avoid it if this code runs often."),
 	)
-	return mi
 }

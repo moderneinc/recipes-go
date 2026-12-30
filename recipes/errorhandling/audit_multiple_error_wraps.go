@@ -5,6 +5,7 @@
 package errorhandling
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
@@ -75,6 +76,10 @@ func (v *auditMultipleErrorWrapsVisitor) VisitMethodInvocation(mi *java.MethodIn
 	newSource := replaceExtraW(fmtLit.Source)
 
 	newFmtLit := fmtLit.WithSource(newSource)
+	// The value is the string the new source spells, as the parser reads it.
+	if value, err := strconv.Unquote(newSource); err == nil {
+		newFmtLit = newFmtLit.WithValue(value)
+	}
 
 	// Rebuild the arguments with the modified format literal.
 	newArgs := make([]java.RightPadded[java.Expression], len(args))
@@ -85,17 +90,9 @@ func (v *auditMultipleErrorWrapsVisitor) VisitMethodInvocation(mi *java.MethodIn
 		Markers: args[0].Markers,
 	}
 
-	newArgContainer := mi.Arguments
-	newArgContainer.Elements = newArgs
-
-	return &java.MethodInvocation{
-		ID:        mi.ID,
-		Prefix:    mi.Prefix,
-		Markers:   mi.Markers,
-		Select:    mi.Select,
-		Name:      mi.Name,
-		Arguments: newArgContainer,
-	}
+	c := *mi
+	c.Arguments.Elements = newArgs
+	return &c
 }
 
 // replaceExtraW replaces all occurrences of "%w" after the first with "%v".

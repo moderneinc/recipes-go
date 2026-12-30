@@ -5,7 +5,10 @@
 package style
 
 import (
+	"fmt"
+
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
@@ -71,35 +74,15 @@ func (v *wrapErrorBeforeReturnVisitor) VisitGoReturn(ret *golang.Return, p any) 
 		return ret
 	}
 
-	// Build: fmt.Errorf("funcName: %w", err)
-	fmtIdent := &java.Identifier{
-		Name: "fmt",
+	// Reuse the wrapped identifier so the argument keeps its error type.
+	format := v.funcName + ": %w"
+	instantiated := wrapBeforeReturnTmpl.Instantiate(template.NewMatchResult().
+		Bind(wrapBeforeReturnFormat, &java.Literal{Source: `"` + format + `"`, Value: format}).
+		Bind(wrapBeforeReturnErr, lastIdent))
+	if instantiated == nil {
+		return ret
 	}
-
-	errorfIdent := &java.Identifier{
-		Name: "Errorf",
-	}
-
-	formatLit := &java.Literal{
-		Source: `"` + v.funcName + `: %w"`,
-	}
-
-	errIdent := &java.Identifier{
-		Prefix: java.SingleSpace,
-		Name:   "err",
-	}
-
-	errorfCall := &java.MethodInvocation{
-		Prefix: lastIdent.Prefix,
-		Select: &java.RightPadded[java.Expression]{Element: fmtIdent},
-		Name:   errorfIdent,
-		Arguments: java.Container[java.Expression]{
-			Elements: []java.RightPadded[java.Expression]{
-				{Element: formatLit},
-				{Element: errIdent},
-			},
-		},
-	}
+	errorfCall := instantiated.(*java.MethodInvocation).WithPrefix(lastIdent.Prefix)
 
 	// Replace the last expression (bare err) with the fmt.Errorf call.
 	newExprs := make([]java.RightPadded[java.Expression], len(ret.Expressions))
@@ -114,3 +97,13 @@ func (v *wrapErrorBeforeReturnVisitor) VisitGoReturn(ret *golang.Return, p any) 
 	c.Expressions = newExprs
 	return &c
 }
+
+var (
+	wrapBeforeReturnFormat = template.Expr("format").WithType("string")
+	wrapBeforeReturnErr    = template.Expr("err").WithType("error")
+	wrapBeforeReturnTmpl   = template.ExpressionTemplate(
+		fmt.Sprintf("fmt.Errorf(%s, %s)", wrapBeforeReturnFormat, wrapBeforeReturnErr)).
+		Captures(wrapBeforeReturnFormat, wrapBeforeReturnErr).
+		Imports("fmt").
+		Build()
+)

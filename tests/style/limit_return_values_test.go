@@ -23,7 +23,7 @@ func TestLimitReturnValues(t *testing.T) {
 		`, `
 			package main
 
-			func /*~~(function has too many return values)~~>*/f() (int, int, int, int) {
+			func /*~~(Calls to this function are clumsy because it returns more than 3 values. Return a struct instead.)~~>*/f() (int, int, int, int) {
 				return 1, 2, 3, 4
 			}
 		`),

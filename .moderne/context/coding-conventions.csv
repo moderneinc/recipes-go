@@ -1,2 +1,17 @@
 Convention type,Pattern,Example,Frequency,Scope
 naming,find* method naming pattern,findGo,,project-wide
+naming,is* method naming pattern,isErrorConstructor,,project-wide
+naming,load* method naming pattern,loadConfigFromOptions,,project-wide
+naming,has* method naming pattern,hasFormatVerb,,project-wide
+naming,get* method naming pattern,getOnlyArg,,project-wide
+naming,build* method naming pattern,buildAssertionCall,,project-wide
+naming,format* method naming pattern,formatMessageArgs,,project-wide
+naming,set* method naming pattern,setExprPrefix,,project-wide
+naming,_prefix for fields,_,,project-wide
+naming,validate* method naming pattern,validateHelper,,project-wide
+naming,parse* method naming pattern,parseDir,,project-wide
+naming,should* method naming pattern,shouldRetryOverride,,project-wide
+naming,package names are lowercase single-word,simplification,,project-wide
+naming,exported types use CapitalCase,PreferOsMkdirTemp,,project-wide
+naming,test functions use the TestXxx prefix,TestRemoveDoubleDeref,,project-wide
+naming,unexported types use camelCase,useErrPrefixForErrorsVisitor,,project-wide

@@ -1,0 +1,5 @@
+Library,Top-level package,Usage pattern,Common classes,Import count,Example usage
+github.com/google/uuid@v1.6.0,github.com/google/uuid,,github.com/google/uuid,30,
+github.com/openrewrite/rewrite/rewrite-go@v0.0.43,github.com/openrewrite/rewrite/rewrite-go,,"github.com/openrewrite/rewrite/rewrite-go/pkg/exportdata, github.com/openrewrite/rewrite/rewrite-go/pkg/format, github.com/openrewrite/rewrite/rewrite-go/pkg/matcher, github.com/openrewrite/rewrite/rewrite-go/pkg/parenthesize, github.com/openrewrite/rewrite/rewrite-go/pkg/parser, github.com/openrewrite/rewrite/rewrite-go/pkg/preconditions, github.com/openrewrite/rewrite/rewrite-go/pkg/printer, github.com/openrewrite/rewrite/rewrite-go/pkg/recipe",649,
+github.com/stretchr/testify@v1.11.1,github.com/stretchr/testify,,"github.com/stretchr/testify/assert, github.com/stretchr/testify/require",11,
+golang.org/x/mod@v0.40.0,golang.org/x/mod,,"golang.org/x/mod/modfile, golang.org/x/mod/semver",4,

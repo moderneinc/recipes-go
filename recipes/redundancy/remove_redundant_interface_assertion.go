@@ -73,10 +73,10 @@ func (v *removeRedundantInterfaceAssertionVisitor) VisitTypeAssertion(ta *golang
 		return ta
 	}
 
-	// Replace the type assertion with just the asserted-on expression, which
-	// already carries the correct prefix (the space between the preceding token
-	// and the expression, e.g. the space after "=" in "_ = x.(any)"). We prepend
-	// ta.Prefix in case the assertion itself had leading space.
+	// Replace the type assertion with just the asserted expression.
+	// That expression already carries the correct prefix (the space between the
+	// preceding token and the expression, e.g. the space after "=" in "_ = x.(any)").
+	// We prepend ta.Prefix whitespace in case the assertion itself had leading space.
 	return prependExprPrefix(ta.Left.Element, ta.Prefix)
 }
 
@@ -87,11 +87,11 @@ func prependExprPrefix(expr java.Expression, extra java.Space) java.J {
 	}
 	switch n := expr.(type) {
 	case *java.Identifier:
-		return n.WithPrefix(java.Space{Whitespace: extra.Whitespace + n.Prefix.Whitespace})
+		return n.WithPrefix(java.MakeSpace(nil, extra.Whitespace()+n.Prefix.Whitespace()))
 	case *java.MethodInvocation:
-		return n.WithPrefix(java.Space{Whitespace: extra.Whitespace + n.Prefix.Whitespace})
+		return n.WithPrefix(java.MakeSpace(nil, extra.Whitespace()+n.Prefix.Whitespace()))
 	case *java.FieldAccess:
-		return n.WithPrefix(java.Space{Whitespace: extra.Whitespace + n.Prefix.Whitespace})
+		return n.WithPrefix(java.MakeSpace(nil, extra.Whitespace()+n.Prefix.Whitespace()))
 	default:
 		return expr
 	}

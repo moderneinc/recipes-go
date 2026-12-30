@@ -57,10 +57,13 @@ func (v *useDescriptivePackageNameVisitor) VisitCompilationUnit(cu *golang.Compi
 		return cu
 	}
 
-	pkg := *cu.PackageDecl
-	pkg.Element = pkg.Element.WithMarkers(
-		java.MarkupWarn(pkg.Element.Markers, "package name is too generic; consider a more descriptive name"),
+	marked := cu.PackageDecl.Element.WithMarkers(
+		java.MarkupWarn(cu.PackageDecl.Element.Markers, "`"+pkgName+"` doesn't say what this package is for, so unrelated code tends to pile up in it. Name it after what it provides."),
 	)
-	cu = cu.WithPackageDecl(&pkg)
-	return cu
+	if marked == cu.PackageDecl.Element {
+		return cu
+	}
+	pkg := *cu.PackageDecl
+	pkg.Element = marked
+	return cu.WithPackageDecl(&pkg)
 }

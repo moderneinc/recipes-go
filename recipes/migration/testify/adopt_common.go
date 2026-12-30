@@ -5,11 +5,15 @@
 package testify
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
+	"github.com/moderneinc/recipes-go/recipes/migration/testify/testifyexportdata"
 	recipegolang "github.com/openrewrite/rewrite/rewrite-go/pkg/recipe/golang"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
@@ -92,38 +96,53 @@ func isComparison(expr java.Expression) bool {
 // identifiers the assertion already shows (their dumps are redundant); forbidden
 // are identifiers that will not exist after the rewrite (the inline-init
 // variable).
-func finishAssertion(prefix java.Space, pkg, recvName, assertion string, call *java.MethodInvocation, coreArgs []java.Expression, surv, forbidden map[string]bool) *java.MethodInvocation {
+func finishAssertion(prefix java.Space, pkg, importPath string, recv *java.Identifier, assertion string, call *java.MethodInvocation, coreArgs []java.Expression, surv, forbidden map[string]bool) *java.MethodInvocation {
 	msgArgs, useF := messageArgs(call, forbidden, surv)
-	return buildAssertionCall(prefix, pkg, recvName, assertion, useF, coreArgs, msgArgs)
+	return buildAssertionCall(prefix, pkg, importPath, recv, assertion, useF, coreArgs, msgArgs)
 }
 
 // buildAssertionCall constructs `<pkg>.<assertion>[f](<recv>, <coreArgs...>, <msgArgs...>)`,
 // indented to sit where the original statement did. useF appends the `f` suffix
-// (the format-string assertion variant).
-func buildAssertionCall(prefix java.Space, pkg, recvName, assertion string, useF bool, coreArgs, msgArgs []java.Expression) *java.MethodInvocation {
+// (the format-string assertion variant). A nil return leaves the guard as it was.
+func buildAssertionCall(prefix java.Space, pkg, importPath string, recv *java.Identifier, assertion string, useF bool, coreArgs, msgArgs []java.Expression) *java.MethodInvocation {
 	name := assertion
 	if useF {
 		name += "f"
 	}
-	elements := make([]java.RightPadded[java.Expression], 0, len(coreArgs)+len(msgArgs)+1)
-	elements = append(elements, java.RightPadded[java.Expression]{
-		Element: &java.Identifier{ID: uuid.New(), Name: recvName},
-	})
-	for _, a := range coreArgs {
-		elements = append(elements, java.RightPadded[java.Expression]{Element: withPrefix(a, java.SingleSpace)})
+	args := template.Elems([]java.Expression{recv}, coreArgs, msgArgs)
+	call, ok := assertionTmpl(pkg, importPath, name).
+		Instantiate(template.NewMatchResult().BindList(assertionArgs, args)).(*java.MethodInvocation)
+	if !ok {
+		return nil
 	}
-	for _, a := range msgArgs {
-		elements = append(elements, java.RightPadded[java.Expression]{Element: withPrefix(a, java.SingleSpace)})
+	return call.WithPrefix(prefix)
+}
+
+var (
+	assertionArgs   = template.Expr("args").Variadic(1, -1)
+	assertionTmplMu sync.Mutex
+	assertionTmpls  = map[string]*template.GoTemplate{}
+)
+
+// assertionTmpl returns the template for `<pkg>.<name>(args...)`, which has to
+// spell the assertion out for go/types to reach it, and carries the export data
+// that types a non-stdlib import.
+func assertionTmpl(pkg, importPath, name string) *template.GoTemplate {
+	key := importPath + "." + name
+
+	assertionTmplMu.Lock()
+	defer assertionTmplMu.Unlock()
+	if tmpl := assertionTmpls[key]; tmpl != nil {
+		return tmpl
 	}
-	return &java.MethodInvocation{
-		ID:     uuid.New(),
-		Prefix: prefix,
-		Select: &java.RightPadded[java.Expression]{
-			Element: &java.Identifier{ID: uuid.New(), Name: pkg},
-		},
-		Name:      &java.Identifier{ID: uuid.New(), Name: name},
-		Arguments: java.Container[java.Expression]{Elements: elements},
-	}
+
+	tmpl := template.ExpressionTemplate(fmt.Sprintf("%s.%s(%s)", pkg, name, assertionArgs)).
+		Captures(assertionArgs).
+		Imports(importPath).
+		ExportData(testifyexportdata.FS).
+		Build()
+	assertionTmpls[key] = tmpl
+	return tmpl
 }
 
 // identSet returns the set of value-identifier names referenced across exprs.

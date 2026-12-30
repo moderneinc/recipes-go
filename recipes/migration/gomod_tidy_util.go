@@ -5,6 +5,7 @@
 package migration
 
 import (
+	"path"
 	"strings"
 
 	"github.com/google/uuid"
@@ -13,18 +14,76 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
-// importedModulesAcc accumulates the third-party import paths seen across all
-// .go files in a module during a scanning recipe's scan phase.
+// importedModulesAcc accumulates, during a scanning recipe's scan phase, the
+// non-stdlib import paths seen in each .go file keyed by the file's directory,
+// together with the directory of every go.mod in the run. In a multi-module
+// repo those two let importsForModule scope a go.mod's imports to the files its
+// own module owns, so a submodule does not count a sibling's imports as direct.
 type importedModulesAcc struct {
-	imports map[string]struct{}
+	importsByDir map[string]map[string]struct{}
+	moduleDirs   map[string]struct{}
 }
 
 func newImportedModulesAcc() *importedModulesAcc {
-	return &importedModulesAcc{imports: map[string]struct{}{}}
+	return &importedModulesAcc{
+		importsByDir: map[string]map[string]struct{}{},
+		moduleDirs:   map[string]struct{}{},
+	}
+}
+
+// importsForModule returns the union of imports from the .go files owned by the
+// module rooted at moduleDir: files whose nearest enclosing go.mod directory is
+// moduleDir. Files under a deeper nested module are excluded, mirroring how Go
+// binds a package to its most specific module.
+func (a *importedModulesAcc) importsForModule(moduleDir string) map[string]struct{} {
+	imports := map[string]struct{}{}
+	for fileDir, ips := range a.importsByDir {
+		if a.nearestModuleDir(fileDir) != moduleDir {
+			continue
+		}
+		for ip := range ips {
+			imports[ip] = struct{}{}
+		}
+	}
+	return imports
+}
+
+// nearestModuleDir returns the directory of the go.mod that owns files in
+// fileDir: the longest module directory that contains fileDir, or "" when no
+// collected module directory does.
+func (a *importedModulesAcc) nearestModuleDir(fileDir string) string {
+	best := ""
+	bestRank := -1
+	for md := range a.moduleDirs {
+		if dirContains(md, fileDir) && dirRank(md) > bestRank {
+			best, bestRank = md, dirRank(md)
+		}
+	}
+	return best
+}
+
+// dirContains reports whether the directory dir contains descendant (a file in
+// dir itself or in a subdirectory). Paths are slash-separated and cleaned; the
+// module root "." contains everything.
+func dirContains(dir, descendant string) bool {
+	if dir == "." {
+		return true
+	}
+	return descendant == dir || strings.HasPrefix(descendant, dir+"/")
+}
+
+// dirRank orders directories by depth so the nearest (deepest) module wins. The
+// module root "." is the shallowest.
+func dirRank(dir string) int {
+	if dir == "." {
+		return 0
+	}
+	return strings.Count(dir, "/") + 1
 }
 
 // importCollector is the scan-phase visitor shared by the go.mod tidy recipes:
-// it records every non-stdlib import path across the module's .go files.
+// it records every non-stdlib import path per .go file directory and the
+// directory of every go.mod, so imports can later be scoped per module.
 type importCollector struct {
 	visitor.GoVisitor
 	acc *importedModulesAcc
@@ -35,30 +94,24 @@ func (v *importCollector) VisitCompilationUnit(cu *golang.CompilationUnit, p any
 	if cu.Imports == nil {
 		return cu
 	}
+	dir := path.Dir(cu.SourcePath)
 	for _, rp := range cu.Imports.Elements {
-		ip := importPathOf(rp.Element)
+		ip := rp.Element.Path()
 		if ip != "" && !isStdlibImport(ip) {
-			v.acc.imports[ip] = struct{}{}
+			imports := v.acc.importsByDir[dir]
+			if imports == nil {
+				imports = map[string]struct{}{}
+				v.acc.importsByDir[dir] = imports
+			}
+			imports[ip] = struct{}{}
 		}
 	}
 	return cu
 }
 
-// importPathOf returns the unquoted import path of an import spec, or "" when
-// the spec is not a plain string literal.
-func importPathOf(imp *java.Import) string {
-	if imp == nil {
-		return ""
-	}
-	lit, ok := imp.Qualid.(*java.Literal)
-	if !ok || lit == nil {
-		return ""
-	}
-	raw := lit.Source
-	if s, ok := lit.Value.(string); ok {
-		raw = s
-	}
-	return strings.Trim(raw, "\"`")
+func (v *importCollector) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
+	v.acc.moduleDirs[path.Dir(gm.SourcePath)] = struct{}{}
+	return v.GoVisitor.VisitGoMod(gm, p)
 }
 
 // isStdlibImport reports whether importPath refers to a standard-library
@@ -128,6 +181,47 @@ func requireModulePaths(gm *golang.GoMod) (requires []string, mainModule string)
 	return requires, mainModule
 }
 
+// mainGoVersion returns the version named by the go.mod's `go` directive, or
+// "" when there is none.
+func mainGoVersion(gm *golang.GoMod) string {
+	for _, rp := range gm.Statements {
+		if d, ok := rp.Element.(*golang.GoModDirective); ok && d.Keyword == "go" {
+			return firstValueText(d)
+		}
+	}
+	return ""
+}
+
+// goVersionBelow117 reports whether a `go` directive version predates 1.17,
+// the release that switched `go mod tidy` to record an explicit require for
+// every transitively-imported module. An absent directive ("") counts as
+// below, matching the toolchain's treatment of a directive-less module.
+func goVersionBelow117(version string) bool {
+	major, minor := parseMajorMinor(version)
+	return major < 1 || (major == 1 && minor < 17)
+}
+
+// parseMajorMinor extracts the leading major and minor integers of a go
+// version string ("1.15", "1.21.4", "1.24rc1"); missing components are 0.
+func parseMajorMinor(version string) (major, minor int) {
+	parts := strings.SplitN(version, ".", 3)
+	major = leadingInt(parts[0])
+	if len(parts) > 1 {
+		minor = leadingInt(parts[1])
+	}
+	return major, minor
+}
+
+// leadingInt returns the value of the leading run of digits in s, or 0 when s
+// does not start with a digit.
+func leadingInt(s string) int {
+	n := 0
+	for i := 0; i < len(s) && s[i] >= '0' && s[i] <= '9'; i++ {
+		n = n*10 + int(s[i]-'0')
+	}
+	return n
+}
+
 // requiredModuleSet returns the set of module paths already declared by a
 // `require` directive (single-line or block entry) in the go.mod.
 func requiredModuleSet(gm *golang.GoMod) map[string]bool {
@@ -141,7 +235,7 @@ func requiredModuleSet(gm *golang.GoMod) map[string]bool {
 
 func newIdent() uuid.UUID { return uuid.New() }
 
-func freshMarkers() java.Markers { return java.Markers{ID: uuid.New()} }
+func freshMarkers() java.Markers { return java.MakeMarkers(uuid.New(), nil) }
 
 func newGoModValue(prefix java.Space, text string) *golang.GoModValue {
 	return &golang.GoModValue{Ident: uuid.New(), Prefix: prefix, Markers: freshMarkers(), Text: text}
@@ -153,14 +247,14 @@ func newGoModValue(prefix java.Space, text string) *golang.GoModValue {
 func newRequireEntry(prefixWS, modulePath, version string, indirect bool) java.RightPadded[golang.GoModStatement] {
 	d := &golang.GoModDirective{
 		Ident:   uuid.New(),
-		Prefix:  java.Space{Whitespace: prefixWS},
+		Prefix:  java.MakeSpace(nil, prefixWS),
 		Markers: freshMarkers(),
 		Values: []*golang.GoModValue{
 			newGoModValue(java.EmptySpace, modulePath),
 			newGoModValue(java.SingleSpace, version),
 		},
 	}
-	after := java.Space{Whitespace: "\n"}
+	after := java.MakeSpace(nil, "\n")
 	if indirect {
 		after = withIndirectComment(after)
 	}
@@ -183,12 +277,12 @@ func directlyImportedModules(gm *golang.GoMod, imports map[string]struct{}) map[
 	return direct
 }
 
-const indirectComment = "// indirect"
+const indirectComment = "indirect"
 
 // hasIndirectComment reports whether after carries a trailing `// indirect`
 // comment.
 func hasIndirectComment(after java.Space) bool {
-	for _, c := range after.Comments {
+	for _, c := range after.Comments() {
 		if strings.TrimSpace(c.Text) == indirectComment {
 			return true
 		}
@@ -200,9 +294,9 @@ func hasIndirectComment(after java.Space) bool {
 // preserving the trailing newline that followed it and dropping the whitespace
 // that preceded it on the line.
 func withoutIndirectComment(after java.Space) java.Space {
-	kept := make([]java.Comment, 0, len(after.Comments))
-	whitespace := after.Whitespace
-	for _, c := range after.Comments {
+	kept := make([]java.Comment, 0, len(after.Comments()))
+	whitespace := after.Whitespace()
+	for _, c := range after.Comments() {
 		if strings.TrimSpace(c.Text) == indirectComment {
 			whitespace = strings.TrimRight(whitespace, " \t") + c.Suffix
 			continue
@@ -212,23 +306,23 @@ func withoutIndirectComment(after java.Space) java.Space {
 	if len(kept) == 0 {
 		kept = nil
 	}
-	return java.Space{Whitespace: whitespace, Comments: kept}
+	return java.MakeSpace(kept, whitespace)
 }
 
 // withIndirectComment returns after with a trailing `// indirect` comment,
 // re-homing the line's terminating newline onto the comment's suffix so the
 // entry prints as `<tokens> // indirect\n`.
 func withIndirectComment(after java.Space) java.Space {
-	if hasIndirectComment(after) {
+	if len(after.Comments()) > 0 {
 		return after
 	}
-	ws := after.Whitespace
+	ws := after.Whitespace()
 	suffix := ""
 	if i := strings.LastIndexByte(ws, '\n'); i >= 0 {
 		suffix = ws[i:]
 		ws = ws[:i]
 	}
 	ws += " "
-	comment := java.Comment{Kind: java.LineComment, Text: indirectComment, Suffix: suffix}
-	return java.Space{Whitespace: ws, Comments: append(append([]java.Comment{}, after.Comments...), comment)}
+	comment := java.Comment{Text: " " + indirectComment, Suffix: suffix}
+	return java.MakeSpace([]java.Comment{comment}, ws)
 }

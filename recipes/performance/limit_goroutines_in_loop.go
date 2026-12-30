@@ -57,8 +57,7 @@ func (v *limitGoroutinesInLoopVisitor) VisitGoStmt(g *golang.GoStmt, p any) java
 		return g
 	}
 
-	g = g.WithMarkers(
-		java.MarkupWarn(g.Markers, "goroutine launched in loop; unbounded goroutine creation can cause resource exhaustion"),
+	return g.WithMarkers(
+		java.MarkupWarn(g.Markers, "Every pass through this loop starts another goroutine, and a long loop can exhaust memory. Use a worker pool to limit how many run at once."),
 	)
-	return g
 }

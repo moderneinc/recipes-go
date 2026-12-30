@@ -61,8 +61,7 @@ func (v *allocateOutsideLoopVisitor) VisitMethodInvocation(mi *java.MethodInvoca
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "new() in loop; consider allocating once outside the loop"),
+	return mi.WithMarkers(
+		java.MarkupInfo(mi.Markers, "`new()` allocates on every pass through this loop. Allocate once before it."),
 	)
-	return mi
 }

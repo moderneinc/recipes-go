@@ -6,6 +6,7 @@ package style
 
 import (
 	"github.com/moderneinc/recipes-go/diagnostic"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
@@ -25,6 +26,13 @@ var mathRandMethods = map[string]bool{
 	"Seed":    true,
 	"Read":    true,
 }
+
+// Matching on the declaring package keeps out `crypto/rand`, which is also
+// referred to as `rand` and has a Read and an Int of its own.
+var (
+	mathRand   = matcher.NewMethodMatcher("math/rand *(..)")
+	mathRandV2 = matcher.NewMethodMatcher("math/rand/v2 *(..)")
+)
 
 // UseCryptoRand finds usage of `math/rand` functions such as `rand.Intn`,
 // `rand.Int`, `rand.Float64`, etc. For security-sensitive code, `crypto/rand`
@@ -59,19 +67,9 @@ type useCryptoRandVisitor struct {
 func (v *useCryptoRandVisitor) VisitMethodInvocation(mi *java.MethodInvocation, p any) java.J {
 	mi = v.GoVisitor.VisitMethodInvocation(mi, p).(*java.MethodInvocation)
 
-	if mi.Select == nil {
+	if !mathRandMethods[mi.Name.Name] || !(mathRand.Matches(mi) || mathRandV2.Matches(mi)) {
 		return mi
 	}
 
-	ident, ok := mi.Select.Element.(*java.Identifier)
-	if !ok || ident.Name != "rand" {
-		return mi
-	}
-
-	if !mathRandMethods[mi.Name.Name] {
-		return mi
-	}
-
-	mi = mi.WithMarkers(java.MarkupInfo(mi.Markers, "consider using crypto/rand for security-sensitive randomness"))
-	return mi
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "Values from `math/rand` can be predicted. Use `crypto/rand` for tokens, keys and anything else that has to stay secret."))
 }

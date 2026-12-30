@@ -31,7 +31,7 @@ func TestFindFmtSprintfInForLoop(t *testing.T) {
 
 			func f() {
 				for i := 0; i < 10; i++ {
-					_ = /*~~(fmt formatting in loop; allocates on every call, prefer strconv or direct string operations)~~>*/fmt.Sprintf("%d", i)
+					_ = /*~~(`+"`fmt.Sprintf`"+` allocates each time around the loop. If that matters here, use `+"`strconv`"+` or plain string operations.)~~>*/fmt.Sprintf("%d", i)
 				}
 			}
 		`),
@@ -58,7 +58,7 @@ func TestFindFmtSprintInRangeLoop(t *testing.T) {
 
 			func f(items []int) {
 				for _, item := range items {
-					_ = /*~~(fmt formatting in loop; allocates on every call, prefer strconv or direct string operations)~~>*/fmt.Sprint(item)
+					_ = /*~~(`+"`fmt.Sprint`"+` allocates each time around the loop. If that matters here, use `+"`strconv`"+` or plain string operations.)~~>*/fmt.Sprint(item)
 				}
 			}
 		`),

@@ -53,8 +53,7 @@ func (v *useMeaningfulReturnValuesVisitor) VisitGoReturn(ret *golang.Return, p a
 		}
 	}
 
-	ret = ret.WithMarkers(
-		java.MarkupInfo(ret.Markers, "all return values are nil; possible missing error or result"),
+	return ret.WithMarkers(
+		java.MarkupInfo(ret.Markers, "Every value here is `nil`, so the caller gets neither a result nor an error. One of them may be missing."),
 	)
-	return ret
 }

@@ -30,7 +30,7 @@ func TestFindDeprecatedAtomicFunctionsAddInt32(t *testing.T) {
 
 			func f() {
 				var x int32
-				/*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.AddInt32(&x, 1)
+				/*~~(Go 1.19 added `+"`atomic.Int32`"+`, which is harder to misuse than this function. Declare the variable with that type and call `+"`Add`"+` on it.)~~>*/atomic.AddInt32(&x, 1)
 			}
 		`),
 	)
@@ -55,7 +55,7 @@ func TestFindDeprecatedAtomicFunctionsLoadInt64(t *testing.T) {
 
 			func f() {
 				var x int64
-				_ = /*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.LoadInt64(&x)
+				_ = /*~~(Go 1.19 added `+"`atomic.Int64`"+`, which is harder to misuse than this function. Declare the variable with that type and call `+"`Load`"+` on it.)~~>*/atomic.LoadInt64(&x)
 			}
 		`),
 	)
@@ -111,7 +111,7 @@ func TestFindDeprecatedAtomicFunctionsStoreInt32(t *testing.T) {
 
 			func f() {
 				var x int32
-				/*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.StoreInt32(&x, 42)
+				/*~~(Go 1.19 added `+"`atomic.Int32`"+`, which is harder to misuse than this function. Declare the variable with that type and call `+"`Store`"+` on it.)~~>*/atomic.StoreInt32(&x, 42)
 			}
 		`),
 	)
@@ -136,7 +136,7 @@ func TestFindDeprecatedAtomicFunctionsCompareAndSwapInt64(t *testing.T) {
 
 			func f() {
 				var x int64
-				/*~~(deprecated sync/atomic function; prefer the type-safe atomic types introduced in Go 1.19 (e.g. atomic.Int32))~~>*/atomic.CompareAndSwapInt64(&x, 0, 1)
+				/*~~(Go 1.19 added `+"`atomic.Int64`"+`, which is harder to misuse than this function. Declare the variable with that type and call `+"`CompareAndSwap`"+` on it.)~~>*/atomic.CompareAndSwapInt64(&x, 0, 1)
 			}
 		`),
 	)

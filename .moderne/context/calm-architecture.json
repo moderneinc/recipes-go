@@ -1,0 +1,15 @@
+{
+  "nodes" : [ {
+    "unique-id" : "github-com-moderneinc-recipes-go",
+    "node-type" : "system",
+    "name" : "github.com/moderneinc/recipes-go",
+    "description" : "Go module: github.com/moderneinc/recipes-go"
+  }, {
+    "unique-id" : "unknown",
+    "node-type" : "service",
+    "name" : "unknown",
+    "description" : "External net/http service"
+  } ],
+  "relationships" : [ ],
+  "$schema" : "https://calm.finos.org/release/1.3/meta/calm.json"
+}

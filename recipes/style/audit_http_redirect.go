@@ -50,6 +50,5 @@ func (v *auditHttpRedirectVisitor) VisitMethodInvocation(mi *java.MethodInvocati
 		return mi
 	}
 
-	mi = mi.WithMarkers(java.MarkupInfo(mi.Markers, "review redirect target and status code"))
-	return mi
+	return mi.WithMarkers(java.MarkupInfo(mi.Markers, "If the target comes from user input, validate it before redirecting. Check that the status code is the right one too."))
 }

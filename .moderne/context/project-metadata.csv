@@ -1,0 +1,2 @@
+Source path,Artifact ID,Group ID,Name,Description,Version,Parent project,Module count
+go.mod,github.com/moderneinc/recipes-go,,github.com/moderneinc/recipes-go,Go module: github.com/moderneinc/recipes-go,1.25.0,,

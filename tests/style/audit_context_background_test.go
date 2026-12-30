@@ -29,7 +29,7 @@ func TestAuditContextBackground(t *testing.T) {
 			import "context"
 
 			func f() {
-				ctx := /*~~(context.Background() call; consider using a passed context instead)~~>*/context.Background()
+				ctx := /*~~(`+"`context.Background()`"+` starts a new context that ignores the caller's cancellation and deadline. Take a context from the caller if there is one.)~~>*/context.Background()
 				_ = ctx
 			}
 		`),
@@ -50,4 +50,21 @@ func TestAuditContextBackgroundNoChangeTodo(t *testing.T) {
 			}
 		`),
 	)
+}
+
+// A local named `context` with a Background method is not the context package.
+func TestAuditContextBackgroundIgnoresShadowingLocal(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&style.AuditContextBackground{})
+	spec.RewriteRun(t, test.Golang(`
+		package main
+
+		type fake struct{}
+
+		func (fake) Background() {}
+
+		func f() {
+			context := fake{}
+			context.Background()
+		}
+	`))
 }

@@ -9,10 +9,16 @@ import (
 
 	"github.com/moderneinc/recipes-go/recipes/errorhandling"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/test"
+	"github.com/stretchr/testify/assert"
 )
 
 func TestAuditErrorStringFormatCapitalized(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.AuditErrorStringFormat{})
+	test.ExpectDataTable(spec, errorhandling.ErrorStringFormatTable, func(t *testing.T, rows []errorhandling.ErrorStringFormatRow) {
+		assert.Equal(t, []errorhandling.ErrorStringFormatRow{
+			{SourcePath: "test.go", Constructor: "errors.New", Issue: "be capitalized", Message: "Failed to connect"},
+		}, rows)
+	})
 	spec.RewriteRun(t,
 		test.Golang(`
 			package main
@@ -28,7 +34,7 @@ func TestAuditErrorStringFormatCapitalized(t *testing.T) {
 			import "errors"
 
 			func f() error {
-				return /*~~(error string should not be capitalized (ST1005))~~>*/errors.New("Failed to connect")
+				return /*~~(Callers often wrap an error in a longer message, so its text should not be capitalized (ST1005).)~~>*/errors.New("Failed to connect")
 			}
 		`),
 	)
@@ -36,6 +42,11 @@ func TestAuditErrorStringFormatCapitalized(t *testing.T) {
 
 func TestAuditErrorStringFormatTrailingPunctuation(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.AuditErrorStringFormat{})
+	test.ExpectDataTable(spec, errorhandling.ErrorStringFormatTable, func(t *testing.T, rows []errorhandling.ErrorStringFormatRow) {
+		assert.Equal(t, []errorhandling.ErrorStringFormatRow{
+			{SourcePath: "test.go", Constructor: "fmt.Errorf", Issue: "end with punctuation", Message: "connection failed."},
+		}, rows)
+	})
 	spec.RewriteRun(t,
 		test.Golang(`
 			package main
@@ -51,7 +62,7 @@ func TestAuditErrorStringFormatTrailingPunctuation(t *testing.T) {
 			import "fmt"
 
 			func f() error {
-				return /*~~(error string should not end with punctuation (ST1005))~~>*/fmt.Errorf("connection failed.")
+				return /*~~(Callers often wrap an error in a longer message, so its text should not end with punctuation (ST1005).)~~>*/fmt.Errorf("connection failed.")
 			}
 		`),
 	)

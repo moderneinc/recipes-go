@@ -7,6 +7,7 @@ package performance
 import (
 	"fmt"
 	"github.com/moderneinc/recipes-go/diagnostic"
+	"github.com/moderneinc/recipes-go/recipes/internal/lstutil"
 
 	"github.com/google/uuid"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
@@ -204,10 +205,10 @@ func buildVarDecl(name string, call *java.MethodInvocation, prefix java.Space) *
 	// Clone the call expression. The leading whitespace lives on the call's own
 	// (outermost) prefix — a single space after "=".
 	cleanCall := *call
-	cleanCall.Prefix = java.Space{Whitespace: " "}
+	cleanCall.Prefix = java.MakeSpace(nil, " ")
 	if call.Select != nil {
 		sel := *call.Select
-		sel.Element = setMISelectPrefix(sel.Element, java.EmptySpace)
+		sel.Element = lstutil.SetExprPrefix(sel.Element, java.EmptySpace)
 		cleanCall.Select = &sel
 	}
 	// Promote Compile to MustCompile for the hoisted call.
@@ -222,22 +223,19 @@ func buildVarDecl(name string, call *java.MethodInvocation, prefix java.Space) *
 		Name: name,
 	}
 	init := &java.LeftPadded[java.Expression]{
-		Before:  java.Space{Whitespace: " "},
+		Before:  java.MakeSpace(nil, " "),
 		Element: &cleanCall,
 	}
 	vd := &java.VariableDeclarator{
 		ID:          uuid.New(),
-		Prefix:      java.Space{Whitespace: " "},
+		Prefix:      java.MakeSpace(nil, " "),
 		Name:        nameIdent,
 		Initializer: init,
 	}
 	return &java.VariableDeclarations{
-		ID:     uuid.New(),
-		Prefix: prefix,
-		Markers: java.Markers{
-			ID:      uuid.New(),
-			Entries: []java.Marker{golang.VarKeyword{Ident: uuid.New()}},
-		},
+		ID:      uuid.New(),
+		Prefix:  prefix,
+		Markers: java.MakeMarkers(uuid.New(), []java.Marker{golang.VarKeyword{Ident: uuid.New()}}),
 		Variables: []java.RightPadded[*java.VariableDeclarator]{
 			{Element: vd},
 		},
@@ -249,11 +247,13 @@ func buildVarDecl(name string, call *java.MethodInvocation, prefix java.Space) *
 func replaceCallInLoop(loopStmt java.Statement, rc regexCallInfo, varName string) java.Statement {
 	switch loop := loopStmt.(type) {
 	case *java.ForLoop:
-		newBody := replaceInBody(loop.Body, rc, varName)
-		return loop.WithBody(newBody)
+		body := loop.Body
+		body.Element = replaceInBody(loop.Body.Element.(*java.Block), rc, varName)
+		return loop.WithBody(body)
 	case *java.ForEachLoop:
-		newBody := replaceInBody(loop.Body, rc, varName)
-		return loop.WithBody(newBody)
+		body := loop.Body
+		body.Element = replaceInBody(loop.Body.Element.(*java.Block), rc, varName)
+		return loop.WithBody(body)
 	}
 	return loopStmt
 }
@@ -266,7 +266,7 @@ func replaceInBody(body *java.Block, rc regexCallInfo, varName string) *java.Blo
 	rp := newStmts[rc.stmtIdx]
 	varRef := &java.Identifier{
 		ID:     uuid.New(),
-		Prefix: java.Space{Whitespace: " "},
+		Prefix: java.MakeSpace(nil, " "),
 		Name:   varName,
 	}
 
@@ -292,18 +292,20 @@ func replaceInBody(body *java.Block, rc regexCallInfo, varName string) *java.Blo
 		// -> re := compiledRegex0
 		// The hoisted MustCompile returns a single value, so we collapse the
 		// assignment to the regexp variable alone and drop the discarded error.
+		// One variable makes it the java.Assignment the parser reads, whose
+		// markers carry the ShortVarDecl of `:=` as the MultiAssignment's do.
 		ma := rp.Element.(*golang.MultiAssignment)
-		firstVar := ma.Variables[0]
-		firstVar.After = java.EmptySpace
-		newMA := &golang.MultiAssignment{
-			ID:        ma.ID,
-			Prefix:    ma.Prefix,
-			Markers:   ma.Markers,
-			Variables: []java.RightPadded[java.Expression]{firstVar},
-			Operator:  ma.Operator,
-			Values:    []java.RightPadded[java.Expression]{{Element: varRef}},
+		newAssign := &java.Assignment{
+			ID:       ma.ID,
+			Prefix:   ma.Prefix,
+			Markers:  ma.Markers,
+			Variable: ma.Variables[0].Element,
+			Value: java.LeftPadded[java.Expression]{
+				Before:  ma.Operator.Before,
+				Element: varRef,
+			},
 		}
-		newStmts[rc.stmtIdx] = java.RightPadded[java.Statement]{Element: newMA, After: rp.After}
+		newStmts[rc.stmtIdx] = java.RightPadded[java.Statement]{Element: newAssign, After: rp.After}
 	}
 
 	return body.WithStatements(newStmts)
@@ -313,33 +315,24 @@ func replaceInBody(body *java.Block, rc regexCallInfo, varName string) *java.Blo
 func getLoopBody(stmt java.Statement) *java.Block {
 	switch s := stmt.(type) {
 	case *java.ForLoop:
-		return s.Body
+		b, _ := s.Body.Element.(*java.Block)
+		return b
 	case *java.ForEachLoop:
-		return s.Body
+		b, _ := s.Body.Element.(*java.Block)
+		return b
 	}
 	return nil
 }
 
-// stmtPrefix extracts the prefix Space from a statement.
+// stmtPrefix returns a prefix that puts a synthesized statement on its own line
+// at the indentation of stmt.
 func stmtPrefix(stmt java.Statement) java.Space {
 	switch s := stmt.(type) {
 	case *java.ForLoop:
-		return s.Prefix
+		return lstutil.IndentPrefix(s.Prefix)
 	case *java.ForEachLoop:
-		return s.Prefix
+		return lstutil.IndentPrefix(s.Prefix)
 	default:
-		return java.Space{}
-	}
-}
-
-// setMISelectPrefix sets the prefix of a method invocation's select expression.
-func setMISelectPrefix(expr java.Expression, prefix java.Space) java.Expression {
-	switch n := expr.(type) {
-	case *java.Identifier:
-		return n.WithPrefix(prefix)
-	case *java.FieldAccess:
-		return n.WithTarget(setMISelectPrefix(n.Target, prefix))
-	default:
-		return expr
+		return java.EmptySpace
 	}
 }

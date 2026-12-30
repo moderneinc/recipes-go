@@ -50,7 +50,7 @@ func TestSimplifyComplexSwitch(t *testing.T) {
 			package main
 
 			func f(x int) string {
-				/*~~(switch has too many cases; consider using a map or strategy pattern)~~>*/switch x {
+				/*~~(This `+"`switch`"+` has 12 branches, and the limit is 10. A map or the strategy pattern may be easier to read.)~~>*/switch x {
 				case 1:
 					return "a"
 				case 2:

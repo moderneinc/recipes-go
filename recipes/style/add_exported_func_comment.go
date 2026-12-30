@@ -96,14 +96,8 @@ func addDocComment(name string, prefix java.Space) (java.Space, bool) {
 		return prefix, false
 	}
 
-	// A proper doc comment is the last comment before the `func` keyword and
-	// starts with "// Name".
-	comments := prefix.Comments
-	if len(comments) > 0 {
-		lastComment := comments[len(comments)-1]
-		if strings.HasPrefix(lastComment.Text, "// "+name) {
-			return prefix, false
-		}
+	if doc, ok := docBlock(prefix.Comments()); ok && strings.HasPrefix(doc.Text, " "+name) {
+		return prefix, false
 	}
 
 	// Add a stub doc comment: // Name ...
@@ -111,11 +105,27 @@ func addDocComment(name string, prefix java.Space) (java.Space, bool) {
 	// After the last comment's suffix, the node keyword (`func`) follows.
 	// We need the comment on its own line, indented the same as the func keyword.
 	// The comment suffix is "\n" + indent so the func keyword starts at the correct column.
-	commentText := "// " + name + " ..."
+	commentText := " " + name + " ..."
 	indent := prefix.Indent()
-	comment := java.Comment{Kind: java.LineComment, Text: commentText, Suffix: "\n" + indent}
-	return java.Space{
-		Whitespace: prefix.Whitespace,
-		Comments:   append(prefix.Comments, comment),
-	}, true
+	comment := java.Comment{Text: commentText, Suffix: "\n" + indent}
+	return java.MakeSpace(append(prefix.Comments(), comment), prefix.Whitespace()), true
+}
+
+// docBlock returns the first comment of the run directly above the declaration
+// with no blank line inside it or before the declaration. Go attaches
+// documentation only to such a run, so a comment above a blank line documents
+// nothing.
+func docBlock(comments []java.Comment) (java.Comment, bool) {
+	if len(comments) == 0 || separatedByBlankLine(comments[len(comments)-1].Suffix) {
+		return java.Comment{}, false
+	}
+	first := len(comments) - 1
+	for first > 0 && !separatedByBlankLine(comments[first-1].Suffix) {
+		first--
+	}
+	return comments[first], true
+}
+
+func separatedByBlankLine(suffix string) bool {
+	return strings.Count(suffix, "\n") > 1
 }

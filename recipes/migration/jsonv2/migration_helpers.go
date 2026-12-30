@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/moderneinc/recipes-go/recipes/migration/internal/pathswap"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/golang"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
@@ -37,19 +38,10 @@ type importSwapToV2Visitor struct {
 
 func (v *importSwapToV2Visitor) VisitImport(imp *java.Import, p any) java.J {
 	imp = v.GoVisitor.VisitImport(imp, p).(*java.Import)
-	lit, ok := imp.Qualid.(*java.Literal)
-	if !ok {
+	if imp.Path() != "encoding/json" {
 		return imp
 	}
-	if path, ok := importPath(imp); !ok || path != "encoding/json" {
-		return imp
-	}
-	newLit := *lit
-	newLit.Value = "encoding/json/v2"
-	newLit.Source = strings.Replace(lit.Source, "encoding/json", "encoding/json/v2", 1)
-	c := *imp
-	c.Qualid = &newLit
-	return &c
+	return pathswap.WithPath(imp, "encoding/json/v2")
 }
 
 // Reports whether cu already imports encoding/json/v2, so the swap would produce
@@ -59,7 +51,7 @@ func importsEncodingJsonV2(cu *golang.CompilationUnit) bool {
 		return false
 	}
 	for _, imp := range cu.Imports.Elements {
-		if path, ok := importPath(imp.Element); ok && path == "encoding/json/v2" {
+		if imp.Element.Path() == "encoding/json/v2" {
 			return true
 		}
 	}
@@ -117,8 +109,9 @@ func fileNeedsV1Compat(cu *golang.CompilationUnit) bool {
 
 type v1CompatFieldScan struct {
 	visitor.GoVisitor
-	insideStruct int
-	found        bool
+	insideStruct   int
+	insideFuncType int
+	found          bool
 }
 
 func (s *v1CompatFieldScan) VisitStructType(st *golang.StructType, p any) java.J {
@@ -128,8 +121,18 @@ func (s *v1CompatFieldScan) VisitStructType(st *golang.StructType, p any) java.J
 	return st
 }
 
+// A func-typed field's parameters and named results are VariableDeclarations
+// inside the struct too, and a time.Duration among them is not a field whose
+// encoding changes.
+func (s *v1CompatFieldScan) VisitFuncType(ft *golang.FuncType, p any) java.J {
+	s.insideFuncType++
+	ft = s.GoVisitor.VisitFuncType(ft, p).(*golang.FuncType)
+	s.insideFuncType--
+	return ft
+}
+
 func (s *v1CompatFieldScan) VisitVariableDeclarations(vd *java.VariableDeclarations, p any) java.J {
-	if s.insideStruct > 0 && (isDurationField(vd) || isFixedByteArrayField(vd)) && !hasJsonFormatOption(vd) {
+	if s.insideStruct > 0 && s.insideFuncType == 0 && (isDurationField(vd) || isFixedByteArrayField(vd)) && !hasJsonFormatOption(vd) {
 		s.found = true
 	}
 	return s.GoVisitor.VisitVariableDeclarations(vd, p)
@@ -232,7 +235,7 @@ func withLeadingSpace(expr java.Expression) java.Expression {
 // comments, using the node's WithPrefix method reflectively so every expression
 // type is handled.
 func withExprWhitespace(expr java.Expression, ws string) java.Expression {
-	prefix := java.Space{Comments: expr.GetPrefix().Comments, Whitespace: ws}
+	prefix := java.MakeSpace(expr.GetPrefix().Comments(), ws)
 	m := reflect.ValueOf(expr).MethodByName("WithPrefix")
 	if !m.IsValid() {
 		return expr

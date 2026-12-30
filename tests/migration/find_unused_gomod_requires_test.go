@@ -34,7 +34,7 @@ func TestFindUnusedGoModRequiresFlagsDirectUnimported(t *testing.T) {
 
 				require (
 					github.com/foo/bar v1.2.3
-					/*~~(unused go.mod requirement)~~>*/github.com/baz/qux v1.0.0
+					/*~~(No package in this module imports this requirement directly. `+"`go mod tidy`"+` would remove it or mark it `+"`// indirect`"+`.)~~>*/github.com/baz/qux v1.0.0
 				)
 			`),
 			test.Golang(`
@@ -94,7 +94,7 @@ func TestFindUnusedGoModRequiresSingleLine(t *testing.T) {
 
 				go 1.22
 
-				/*~~(unused go.mod requirement)~~>*/require github.com/baz/qux v1.0.0
+				/*~~(No package in this module imports this requirement directly. `+"`go mod tidy`"+` would remove it or mark it `+"`// indirect`"+`.)~~>*/require github.com/baz/qux v1.0.0
 			`),
 			test.Golang(`
 				package main

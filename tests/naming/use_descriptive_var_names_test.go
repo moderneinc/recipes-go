@@ -21,7 +21,7 @@ func TestUseDescriptiveVarNames(t *testing.T) {
 		`, `
 			package main
 
-			var /*~~(single-letter variable name is not a conventional short name)~~>*/q = 1
+			var /*~~(`+"`q`"+` isn't one of the short names Go readers expect, such as `+"`i`"+` or `+"`n`"+`. Use a name that says what it holds.)~~>*/q = 1
 		`),
 	)
 }

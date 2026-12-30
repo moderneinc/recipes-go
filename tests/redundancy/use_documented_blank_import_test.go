@@ -23,7 +23,7 @@ func TestUseDocumentedBlankImportFound(t *testing.T) {
 		`, `
 			package main
 
-			import /*~~(blank import used for side effects)~~>*/_ "net/http/pprof"
+			import /*~~(This package is imported only for its side effects. A comment should say why it is needed.)~~>*/_ "net/http/pprof"
 
 			func f() {}
 		`),

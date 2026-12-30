@@ -26,7 +26,7 @@ func TestAuditGoroutineClosure(t *testing.T) {
 			package main
 
 			func f() {
-				/*~~(goroutine with closure)~~>*/go func() {
+				/*~~(The closure in this goroutine shares the variables it captures with the code around it. Before Go 1.22, that includes loop variables.)~~>*/go func() {
 					println("hi")
 				}()
 			}

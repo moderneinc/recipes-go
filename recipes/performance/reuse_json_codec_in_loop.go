@@ -69,8 +69,7 @@ func (v *reuseJsonCodecInLoopVisitor) VisitMethodInvocation(mi *java.MethodInvoc
 		return mi
 	}
 
-	mi = mi.WithMarkers(
-		java.MarkupInfo(mi.Markers, "json marshal/unmarshal in loop; consider using a pre-allocated encoder/decoder"),
+	return mi.WithMarkers(
+		java.MarkupInfo(mi.Markers, "This runs a separate JSON conversion on every pass. Reuse one `json.Encoder` or `json.Decoder` created before the loop."),
 	)
-	return mi
 }

@@ -5,12 +5,14 @@
 package style
 
 import (
-	"github.com/moderneinc/recipes-go/diagnostic"
+	"fmt"
 	"strings"
 
+	"github.com/moderneinc/recipes-go/diagnostic"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/matcher"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
 	recipegolang "github.com/openrewrite/rewrite/rewrite-go/pkg/recipe/golang"
+	"github.com/openrewrite/rewrite/rewrite-go/pkg/template"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/tree/java"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
@@ -97,29 +99,12 @@ func (v *avoidHardcodedCredentialsVisitor) VisitVariableDeclarator(vd *java.Vari
 
 	// Build os.Getenv("VAR_NAME") to replace the string literal.
 	envName := envVarName(vd.Name.Name)
-
-	osIdent := &java.Identifier{
-		Prefix: lit.Prefix,
-		Name:   "os",
+	envLit := &java.Literal{Source: `"` + envName + `"`, Value: envName}
+	instantiated := getenvTmpl.Instantiate(template.NewMatchResult().Bind(getenvName, envLit))
+	if instantiated == nil {
+		return vd
 	}
-
-	getenvIdent := &java.Identifier{
-		Name: "Getenv",
-	}
-
-	envLit := &java.Literal{
-		Source: `"` + envName + `"`,
-	}
-
-	getenvCall := &java.MethodInvocation{
-		Select: &java.RightPadded[java.Expression]{Element: osIdent},
-		Name:   getenvIdent,
-		Arguments: java.Container[java.Expression]{
-			Elements: []java.RightPadded[java.Expression]{
-				{Element: envLit},
-			},
-		},
-	}
+	getenvCall := instantiated.(*java.MethodInvocation).WithPrefix(lit.Prefix)
 
 	c := *vd
 	c.Initializer = &java.LeftPadded[java.Expression]{
@@ -128,3 +113,11 @@ func (v *avoidHardcodedCredentialsVisitor) VisitVariableDeclarator(vd *java.Vari
 	}
 	return &c
 }
+
+var (
+	getenvName = template.Expr("name").WithType("string")
+	getenvTmpl = template.ExpressionTemplate(fmt.Sprintf("os.Getenv(%s)", getenvName)).
+			Captures(getenvName).
+			Imports("os").
+			Build()
+)

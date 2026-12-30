@@ -39,7 +39,7 @@ func TestAuditRecoverOutsideDefer(t *testing.T) {
 			package main
 
 			func main() {
-				/*~~(recover() catches panics; ensure it is in a deferred function)~~>*/recover()
+				/*~~(`+"`recover`"+` only stops a panic when a deferred function calls it directly. This call is outside any `+"`defer`"+`, so it does nothing unless the function around it is deferred.)~~>*/recover()
 			}
 		`),
 	)
