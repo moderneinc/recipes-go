@@ -10,6 +10,7 @@ import (
 	goparser "go/parser"
 	gotoken "go/token"
 	"io/fs"
+	"iter"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -65,7 +66,7 @@ func TestRewrittenTreesStayAttributed(t *testing.T) {
 		parsed := bareCalls(cu)
 		for _, typeName := range sn.recipes {
 			for _, r := range byType[typeName] {
-				after, err := runToCompletion(r, cu)
+				after, err := runSweepPass(r, cu)
 				if err != nil {
 					t.Errorf("%s panicked on %s: %v", typeName, sn.file, err)
 					continue
@@ -141,9 +142,8 @@ func (v *bareCallCollector) VisitMethodInvocation(mi *java.MethodInvocation, p a
 	return v.GoVisitor.VisitMethodInvocation(mi, p)
 }
 
-// runToCompletion applies a recipe the way a run would — scan, edit, then the
-// visitors it queued — and returns the resulting tree.
-func runToCompletion(r recipe.Recipe, tree java.Tree) (out java.Tree, err error) {
+// runSweepPass runs the one-file sweep: scan, edit, then queued visitors.
+func runSweepPass(r recipe.Recipe, tree java.Tree) (out java.Tree, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("%v", p)
@@ -151,7 +151,7 @@ func runToCompletion(r recipe.Recipe, tree java.Tree) (out java.Tree, err error)
 	}()
 	ctx := recipe.NewExecutionContext()
 	for _, each := range append([]recipe.Recipe{r}, r.RecipeList()...) {
-		for _, editor := range editorsOf(each, ctx) {
+		for editor := range sweepVisitors(each, ctx) {
 			if next := editor.Visit(tree, ctx); next != nil {
 				tree = next
 			}
@@ -161,25 +161,22 @@ func runToCompletion(r recipe.Recipe, tree java.Tree) (out java.Tree, err error)
 	return tree, nil
 }
 
-// editorsOf returns the visitors that make up one recipe's pass over a file: the
-// scanner and data-driven editor for a scanning recipe, the plain editor
-// otherwise.
-func editorsOf(r recipe.Recipe, ctx *recipe.ExecutionContext) []recipe.TreeVisitor {
-	if scanning, ok := r.(recipe.ScanningRecipe); ok {
-		acc := scanning.InitialValue(ctx)
-		return nonNil(scanning.Scanner(acc), scanning.EditorWithData(acc))
-	}
-	return nonNil(r.Editor())
-}
-
-func nonNil(visitors ...recipe.TreeVisitor) []recipe.TreeVisitor {
-	var out []recipe.TreeVisitor
-	for _, v := range visitors {
-		if v != nil {
-			out = append(out, v)
+// sweepVisitors yields the scanner first so its pass, including queued visitors,
+// finishes before the data-driven editor is constructed.
+func sweepVisitors(r recipe.Recipe, ctx *recipe.ExecutionContext) iter.Seq[recipe.TreeVisitor] {
+	return func(yield func(recipe.TreeVisitor) bool) {
+		if scanning, ok := r.(recipe.ScanningRecipe); ok {
+			acc := scanning.InitialValue(ctx)
+			if scanner := scanning.Scanner(acc); scanner != nil && !yield(scanner) {
+				return
+			}
+			if editor := scanning.EditorWithData(acc); editor != nil {
+				yield(editor)
+			}
+		} else if editor := r.Editor(); editor != nil {
+			yield(editor)
 		}
 	}
-	return out
 }
 
 // snippet is one Go source sample from a test file, tagged with the recipe types

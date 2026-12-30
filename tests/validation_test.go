@@ -244,10 +244,7 @@ func sweepFile(p *parser.GoParser, recipes []recipe.Recipe, repoDir, goFile stri
 
 	for _, r := range recipes {
 		ctx := recipe.NewExecutionContext()
-		editors := editorsOf(r, ctx)
-		if len(editors) == 0 {
-			continue
-		}
+		editors := sweepVisitors(r, ctx)
 		func() {
 			defer func() {
 				if rec := recover(); rec != nil {
@@ -256,13 +253,18 @@ func sweepFile(p *parser.GoParser, recipes []recipe.Recipe, repoDir, goFile stri
 			}()
 
 			var result java.Tree = cu
-			for _, editor := range editors {
+			visited := false
+			for editor := range editors {
+				visited = true
 				if next := editor.Visit(result, ctx); next != nil {
 					result = next
 				}
 				result = visitor.DrainAfterVisits(editor, result, ctx)
 			}
 
+			if !visited {
+				return
+			}
 			after := printer.Print(result)
 			if after != src {
 				res.findings[r.DisplayName()]++
