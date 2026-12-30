@@ -42,5 +42,5 @@ func (r *SimplifySprintfChar) Description() string {
 func (r *SimplifySprintfChar) Tags() []string { return []string{"performance"} }
 
 func (r *SimplifySprintfChar) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{simplifySprintfCharImpl, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{simplifySprintfCharImpl, &recipegolang.RemoveImport{PackagePath: "fmt"}}
 }

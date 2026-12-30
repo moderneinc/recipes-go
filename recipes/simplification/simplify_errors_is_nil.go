@@ -40,5 +40,5 @@ var simplifyErrorsIsNilImpl = template.NewRecipe(
 )
 
 func (r *SimplifyErrorsIsNil) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{simplifyErrorsIsNilImpl, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{simplifyErrorsIsNilImpl, &recipegolang.RemoveImport{PackagePath: "errors"}}
 }

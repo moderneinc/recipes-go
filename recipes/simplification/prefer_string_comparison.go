@@ -72,6 +72,6 @@ func (r *PreferStringComparison) RecipeList() []recipe.Recipe {
 		preferStringComparisonNeq,
 		preferStringComparisonLt,
 		preferStringComparisonGt,
-		&recipegolang.RemoveUnusedImports{},
+		&recipegolang.RemoveImport{PackagePath: "strings"},
 	}
 }

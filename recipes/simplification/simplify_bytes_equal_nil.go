@@ -51,5 +51,5 @@ var simplifyBytesEqualNilLeft = template.NewRecipe(
 )
 
 func (r *SimplifyBytesEqualNil) RecipeList() []recipe.Recipe {
-	return []recipe.Recipe{simplifyBytesEqualNilRight, simplifyBytesEqualNilLeft, &recipegolang.RemoveUnusedImports{}}
+	return []recipe.Recipe{simplifyBytesEqualNilRight, simplifyBytesEqualNilLeft, &recipegolang.RemoveImport{PackagePath: "bytes"}}
 }
