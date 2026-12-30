@@ -20,6 +20,11 @@ func slicesSpec() *test.RecipeSpec {
 // whole file is a path swap.
 func TestSlicesSortWithNamedComparator(t *testing.T) {
 	slicesSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package nak
 
@@ -60,6 +65,11 @@ func TestSlicesSortWithNamedComparator(t *testing.T) {
 // standard library accepts it, so the file is left for a hand conversion.
 func TestSlicesBlockedByBooleanComparator(t *testing.T) {
 	slicesSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package legacy
 
@@ -133,6 +143,11 @@ func TestSlicesMigratesOnGo121(t *testing.T) {
 // Both packages imported: they bind the same name, so the file is left alone.
 func TestSlicesBlockedWhenStdlibAlreadyImported(t *testing.T) {
 	slicesSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 

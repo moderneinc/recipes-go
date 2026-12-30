@@ -69,7 +69,7 @@ var (
 func (v *migrateConstraintsVisitor) VisitCompilationUnit(cu *golang.CompilationUnit, p any) java.J {
 	imp := pathswap.Find(cu, expConstraints)
 	pkg := pathswap.Qualifier(cu, expConstraints)
-	if pkg == "" || !v.acc.atLeast(go121) {
+	if pkg == "" || !v.acc.atLeast(cu.SourcePath, go121) {
 		return cu
 	}
 	if usesUnportedConstraint(cu, pkg) {

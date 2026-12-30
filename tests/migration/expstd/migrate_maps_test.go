@@ -19,6 +19,11 @@ func mapsSpec() *test.RecipeSpec {
 // Keys yields an iterator, so the call is wrapped rather than repointed.
 func TestMapsKeysIsCollected(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package main
 
@@ -47,6 +52,11 @@ func TestMapsKeysIsCollected(t *testing.T) {
 // livekit/psrpc reads the handler values out of a map the same way.
 func TestMapsValuesIsCollected(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package server
 
@@ -76,6 +86,11 @@ func TestMapsValuesIsCollected(t *testing.T) {
 // it was asked to.
 func TestMapsKeysSpreadIntoVariadic(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package bus
 
@@ -109,6 +124,11 @@ func TestMapsKeysSpreadIntoVariadic(t *testing.T) {
 // carrying only the functions that survived unchanged.
 func TestMapsClearBecomesBuiltin(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package cache
 
@@ -135,6 +155,11 @@ func TestMapsClearBecomesBuiltin(t *testing.T) {
 // library, so a file using only those is a path swap.
 func TestMapsPureSwap(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package cache
 
@@ -220,6 +245,11 @@ func TestMapsPureSwapOnGo122(t *testing.T) {
 // wrongly, so it is left alone.
 func TestMapsBlockedByShadowedSlicesName(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -242,6 +272,11 @@ func TestMapsBlockedByShadowedSlicesName(t *testing.T) {
 // slice form needed goes away. go-acme/lego writes the migrated shape already.
 func TestMapsKeysRangedDirectly(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package resolver
 
@@ -275,6 +310,11 @@ func TestMapsKeysRangedDirectly(t *testing.T) {
 // keeps the slice.
 func TestMapsKeysSingleVariableRangeIsCollected(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -309,6 +349,11 @@ func TestMapsKeysSingleVariableRangeIsCollected(t *testing.T) {
 // A range that reads the index keeps the slice too.
 func TestMapsKeysIndexedRangeIsCollected(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -346,6 +391,11 @@ func TestMapsKeysIndexedRangeIsCollected(t *testing.T) {
 // exactly what slices.Sorted does in one step.
 func TestMapsKeysSortedCollapses(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package utils
 
@@ -382,6 +432,11 @@ func TestMapsKeysSortedCollapses(t *testing.T) {
 // element type, so the collapse does not apply and the keys are collected.
 func TestMapsValuesWithCustomSortIsCollected(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package cache
 
@@ -422,6 +477,11 @@ func TestMapsValuesWithCustomSortIsCollected(t *testing.T) {
 // A sort of some other variable does not license the collapse.
 func TestMapsKeysSortOfOtherVariableIsCollected(t *testing.T) {
 	mapsSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 

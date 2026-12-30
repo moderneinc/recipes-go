@@ -18,6 +18,11 @@ func slogSpec() *test.RecipeSpec {
 // The common case: a file on the non-context helpers is a plain path swap.
 func TestSlogPlainSwap(t *testing.T) {
 	slogSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -44,6 +49,11 @@ func TestSlogPlainSwap(t *testing.T) {
 // as the import moves.
 func TestSlogRenamesCtxHelpers(t *testing.T) {
 	slogSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -83,6 +93,11 @@ func TestSlogRenamesCtxHelpers(t *testing.T) {
 // supply.
 func TestSlogRenamesLoggerCtxHelpers(t *testing.T) {
 	slogSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -124,6 +139,11 @@ func TestSlogRenamesLoggerCtxHelpers(t *testing.T) {
 // An unrelated InfoCtx that takes no context is not one of the renamed helpers.
 func TestSlogLeavesUnrelatedCtxMethod(t *testing.T) {
 	slogSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 
@@ -181,6 +201,11 @@ func TestSlogBlockedByGoVersion(t *testing.T) {
 // Both packages imported: they bind the same name, so the file is left alone.
 func TestSlogBlockedWhenStdlibAlreadyImported(t *testing.T) {
 	slogSpec().RewriteRun(t,
+		test.GoMod(`
+			module example.com/app
+
+			go 1.23
+		`),
 		test.Golang(`
 			package app
 

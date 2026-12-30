@@ -13,15 +13,8 @@ import (
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/visitor"
 )
 
-// The entry point: everything golang.org/x/exp contributed to the standard
-// library, plus the go.mod cleanup.
-//
-// It is one scanning recipe rather than a RecipeList over the ones it composes,
-// which all of them need anyway: every rewrite here is gated on the module's `go`
-// directive, and the go.mod cleanup on what the rewrites leave behind, so a
-// single scan answers the lot. Composing them would also be one scanning
-// sub-recipe too many — the Moderne CLI hangs on a recipe list holding more than
-// one.
+// MigrateXExpToStdlib uses one scan for module versions and source ownership.
+// Dependency cleanup accounts for the source edits performed by this composite.
 type MigrateXExpToStdlib struct {
 	recipe.ScanningBase
 }
@@ -33,7 +26,7 @@ func (r *MigrateXExpToStdlib) DisplayName() string {
 	return "Migrate `golang.org/x/exp` to the standard library"
 }
 func (r *MigrateXExpToStdlib) Description() string {
-	return "Migrate `golang.org/x/exp/slices`, `golang.org/x/exp/maps`, `golang.org/x/exp/constraints` and `golang.org/x/exp/slog` to the `slices`, `maps`, `cmp` and `log/slog` packages that absorbed them, and drop the `golang.org/x/exp` requirement once nothing needs it. Each rewrite is gated on the module's `go` directive, and a file using API the standard library never took — the numeric constraints, or the pre-2023 boolean comparators — is left for review. Run `go mod tidy` afterwards to sync go.sum."
+	return "Migrate `golang.org/x/exp/slices`, `golang.org/x/exp/maps`, `golang.org/x/exp/constraints` and `golang.org/x/exp/slog` to the `slices`, `maps`, `cmp` and `log/slog` packages that absorbed them, and drop the `golang.org/x/exp` requirement only when owned sources no longer import it and trusted resolution already excludes it from the build list. Otherwise retain its version floor for `go mod tidy`. Each rewrite is gated on the module's `go` directive, and a file using API the standard library never took — the numeric constraints, or the pre-2023 boolean comparators — is left for review. Run `go mod tidy` afterwards to sync go.sum."
 }
 func (r *MigrateXExpToStdlib) Tags() []string {
 	return []string{"migration", "stdlib", "slices", "maps", "slog"}
@@ -46,10 +39,10 @@ func (r *MigrateXExpToStdlib) DiagnosticMappings() []diagnostic.Mapping {
 }
 
 func (r *MigrateXExpToStdlib) InitialValue(*recipe.ExecutionContext) any {
-	return &expUsageAcc{}
+	return newExpUsageAcc()
 }
 func (r *MigrateXExpToStdlib) Scanner(acc any) recipe.TreeVisitor {
-	return visitor.Init(&expUsageScanner{acc: acc.(*expUsageAcc)})
+	return visitor.Init(&expUsageScanner{acc: acc.(*expUsageAcc), migrateSources: true})
 }
 func (r *MigrateXExpToStdlib) EditorWithData(acc any) recipe.TreeVisitor {
 	return visitor.Init(&migrateXExpEditor{acc: acc.(*expUsageAcc)})
@@ -65,7 +58,7 @@ func (v *migrateXExpEditor) VisitCompilationUnit(cu *golang.CompilationUnit, p a
 }
 
 func (v *migrateXExpEditor) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
-	if !v.acc.migrationEmptiesEveryFile() {
+	if v.acc.removalHoldReason(gm, true) != "" {
 		return gm
 	}
 	return migration.RemoveRequire(gm, expModule)

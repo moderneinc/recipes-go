@@ -14,6 +14,9 @@ package expstd
 
 import (
 	"go/version"
+	"path"
+	"regexp"
+	"strings"
 
 	"github.com/moderneinc/recipes-go/recipes/migration/internal/pathswap"
 	"github.com/openrewrite/rewrite/rewrite-go/pkg/recipe"
@@ -41,11 +44,6 @@ const (
 	go121 = "1.21"
 	go123 = "1.23"
 )
-
-// gateVersions are the go versions the migrations compare the module's against,
-// oldest first, which the scan decides the go.mod cleanup for. A migration gated
-// on another version adds it here.
-var gateVersions = []string{go121, go123}
 
 // lessFuncTakers are the x/exp/slices functions whose comparator changed shape.
 // Before February 2023 each took `less func(a, b E) bool`; they now take
@@ -82,27 +80,46 @@ var expOnlyConstraints = map[string]bool{
 	"Complex":  true,
 }
 
-// moduleAcc carries the module's `go` directive from the scan phase into the
-// edit phase, since a rewrite is only safe when the module targets the release
-// that introduced its replacement.
-type moduleAcc struct {
-	goVersion string
+// moduleAcc indexes every loaded module, including those without a go directive.
+type moduleAcc struct{ modules map[string]string }
+
+func newModuleAcc() *moduleAcc { return &moduleAcc{modules: map[string]string{}} }
+func moduleSourcePath(sourcePath string) string {
+	return path.Clean(strings.ReplaceAll(sourcePath, "\\", "/"))
 }
-
-func newModuleAcc() *moduleAcc { return &moduleAcc{} }
-
-// atLeast reports whether the module targets minVersion or newer. An unknown
-// version — no go.mod in the source set — is treated as unconstrained, since a
-// module without a `go` directive cannot be checked and the alternative is for
-// the recipe to do nothing at all.
-func (a *moduleAcc) atLeast(minVersion string) bool {
-	if a == nil || a.goVersion == "" {
-		return true
+func (a *moduleAcc) addModule(gm *golang.GoMod) {
+	goVersion := ""
+	for _, statement := range gm.Statements {
+		if directive, ok := statement.Element.(*golang.GoModDirective); ok && directive.Keyword == "go" && len(directive.Values) == 1 {
+			goVersion = directive.Values[0].Text
+		}
 	}
-	return version.Compare("go"+a.goVersion, "go"+minVersion) >= 0
+	if a.modules == nil {
+		a.modules = map[string]string{}
+	}
+	a.modules[path.Dir(moduleSourcePath(gm.SourcePath))] = goVersion
+}
+func (a *moduleAcc) moduleFor(sourcePath string) (string, string, bool) {
+	if a == nil || sourcePath == "" {
+		return "", "", false
+	}
+	for dir := path.Dir(moduleSourcePath(sourcePath)); ; dir = path.Dir(dir) {
+		if goVersion, ok := a.modules[dir]; ok {
+			return dir, goVersion, true
+		}
+		if path.Dir(dir) == dir {
+			return "", "", false
+		}
+	}
 }
 
-// scanGoVersion reads the `go` directive out of go.mod.
+var stableModuleVersion = regexp.MustCompile(`^1\.[0-9]+(?:\.[0-9]+)?$`)
+
+// Unknown module versions do not establish availability of a standard-library API.
+func (a *moduleAcc) atLeast(sourcePath, minVersion string) bool {
+	_, goVersion, found := a.moduleFor(sourcePath)
+	return found && stableModuleVersion.MatchString(goVersion) && version.Compare("go"+goVersion, "go"+minVersion) >= 0
+}
 func scanGoVersion(acc *moduleAcc) recipe.TreeVisitor {
 	return visitor.Init(&goVersionScanner{acc: acc})
 }
@@ -112,11 +129,22 @@ type goVersionScanner struct {
 	acc *moduleAcc
 }
 
-func (v *goVersionScanner) VisitGoModDirective(d *golang.GoModDirective, p any) java.Tree {
-	if d.Keyword == "go" && len(d.Values) == 1 {
-		v.acc.goVersion = d.Values[0].Text
+func (a *moduleAcc) recordUnparsedModule(failed *java.ParseError) {
+	if path.Base(moduleSourcePath(failed.SourcePath)) == "go.mod" {
+		a.modules[path.Dir(moduleSourcePath(failed.SourcePath))] = ""
 	}
-	return d
+}
+
+func (v *goVersionScanner) PreVisit(t java.Tree, p any) java.Tree {
+	if failed, ok := t.(*java.ParseError); ok {
+		v.acc.recordUnparsedModule(failed)
+	}
+	return t
+}
+
+func (v *goVersionScanner) VisitGoMod(gm *golang.GoMod, p any) java.Tree {
+	v.acc.addModule(gm)
+	return gm
 }
 
 // bindsName reports whether cu already binds name at file scope through an
