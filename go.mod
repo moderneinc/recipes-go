@@ -2,7 +2,7 @@ module github.com/moderneinc/recipes-go
 
 go 1.25.0
 
-require github.com/openrewrite/rewrite/rewrite-go v0.0.43
+require github.com/openrewrite/rewrite/rewrite-go v0.0.44-0.20261203084606-0be2c1d524c5
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect

@@ -151,7 +151,7 @@ func runToCompletion(r recipe.Recipe, tree java.Tree) (out java.Tree, err error)
 	}()
 	ctx := recipe.NewExecutionContext()
 	for _, each := range append([]recipe.Recipe{r}, r.RecipeList()...) {
-		for _, editor := range editorsOf(each, ctx) {
+		for _, editor := range editorsOf(each, ctx, tree) {
 			if next := editor.Visit(tree, ctx); next != nil {
 				tree = next
 			}
@@ -162,12 +162,15 @@ func runToCompletion(r recipe.Recipe, tree java.Tree) (out java.Tree, err error)
 }
 
 // editorsOf returns the visitors that make up one recipe's pass over a file: the
-// scanner and data-driven editor for a scanning recipe, the plain editor
-// otherwise.
-func editorsOf(r recipe.Recipe, ctx *recipe.ExecutionContext) []recipe.TreeVisitor {
+// data-driven editor after its scan for a scanning recipe, the plain editor
+// otherwise. Resolve the editor only after the scanner has collected its data.
+func editorsOf(r recipe.Recipe, ctx *recipe.ExecutionContext, tree java.Tree) []recipe.TreeVisitor {
 	if scanning, ok := r.(recipe.ScanningRecipe); ok {
 		acc := scanning.InitialValue(ctx)
-		return nonNil(scanning.Scanner(acc), scanning.EditorWithData(acc))
+		if scanner := scanning.Scanner(acc); scanner != nil {
+			scanner.Visit(tree, ctx)
+		}
+		return nonNil(scanning.EditorWithData(acc))
 	}
 	return nonNil(r.Editor())
 }
