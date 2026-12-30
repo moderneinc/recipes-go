@@ -36,6 +36,37 @@ func TestPreferStrconvQuote(t *testing.T) {
 	)
 }
 
+func TestPreferStrconvQuoteKeepsUnresolvedImportNamedUnlikeItsPath(t *testing.T) {
+	spec := test.NewRecipeSpec().WithRecipe(&style.PreferStrconvQuote{})
+	spec.RewriteRun(t,
+		test.Golang(`
+			package main
+
+			import (
+				"fmt"
+				"github.com/acme/widgets"
+			)
+
+			func f(s string) string {
+				widget.Do()
+				return fmt.Sprintf("%q", s)
+			}
+		`, `
+			package main
+
+			import (
+				"strconv"
+				"github.com/acme/widgets"
+			)
+
+			func f(s string) string {
+				widget.Do()
+				return strconv.Quote(s)
+			}
+		`),
+	)
+}
+
 func TestPreferStrconvQuoteNoChangeOtherVerb(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&style.PreferStrconvQuote{})
 	spec.RewriteRun(t,

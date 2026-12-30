@@ -57,6 +57,6 @@ func (v *simplifyRedundantErrorWrapVisitor) VisitMethodInvocation(mi *java.Metho
 		return mi
 	}
 
-	v.DoAfterVisit(recipe.Service[*recipegolang.ImportService](nil).RemoveUnusedImportsVisitor())
+	recipegolang.MaybeRemoveImport(v, "fmt")
 	return lstutil.SetExprPrefix(stripExprPrefix(arg), mi.GetPrefix())
 }

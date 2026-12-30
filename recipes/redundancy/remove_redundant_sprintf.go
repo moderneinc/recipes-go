@@ -67,7 +67,7 @@ func (v *removeRedundantSprintfVisitor) VisitMethodInvocation(mi *java.MethodInv
 		return mi
 	}
 
-	v.DoAfterVisit(recipe.Service[*recipegolang.ImportService](nil).RemoveUnusedImportsVisitor())
+	recipegolang.MaybeRemoveImport(v, "fmt")
 	return withLeadingPrefix(arg, mi.GetPrefix())
 }
 

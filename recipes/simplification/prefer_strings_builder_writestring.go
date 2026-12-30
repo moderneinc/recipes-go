@@ -78,6 +78,6 @@ func (v *preferStringsBuilderWriteStringVisitor) VisitMethodInvocation(mi *java.
 	// A template leaves a capture-receiver call bare; the builder types it.
 	builder, _ := match.GetCapture(sbwB).(java.Expression)
 	replaced.MethodType = lstutil.MethodOn(matcher.TypeOfExpression(builder), "WriteString")
-	v.DoAfterVisit(recipe.Service[*recipegolang.ImportService](nil).RemoveUnusedImportsVisitor())
+	recipegolang.MaybeRemoveImport(v, "fmt")
 	return replaced.WithPrefix(mi.GetPrefix())
 }
