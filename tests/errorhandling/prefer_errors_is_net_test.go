@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsNetClosedEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsNetClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -40,6 +41,7 @@ func TestPreferErrorsIsNetClosedEqual(t *testing.T) {
 func TestPreferErrorsIsNetClosedNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsNetClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -66,6 +68,7 @@ func TestPreferErrorsIsNetClosedNotEqual(t *testing.T) {
 func TestPreferErrorsIsNetClosedNoChangeNil(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsNetClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -80,6 +83,7 @@ func TestPreferErrorsIsNetClosedNoChangeNil(t *testing.T) {
 func TestPreferErrorsIsNetClosedNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsNetClosed{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 

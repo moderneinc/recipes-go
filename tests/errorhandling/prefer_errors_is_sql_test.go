@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsSqlNoRowsEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsSqlNoRows{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -40,6 +41,7 @@ func TestPreferErrorsIsSqlNoRowsEqual(t *testing.T) {
 func TestPreferErrorsIsSqlNoRowsNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsSqlNoRows{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -66,6 +68,7 @@ func TestPreferErrorsIsSqlNoRowsNotEqual(t *testing.T) {
 func TestPreferErrorsIsSqlNoRowsNoChangeNil(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsSqlNoRows{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -80,6 +83,7 @@ func TestPreferErrorsIsSqlNoRowsNoChangeNil(t *testing.T) {
 func TestPreferErrorsIsSqlNoRowsNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsSqlNoRows{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 

@@ -14,6 +14,7 @@ import (
 func TestPreferErrorsIsSimple(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -41,6 +42,7 @@ func TestPreferErrorsIsSimple(t *testing.T) {
 func TestPreferErrorsIsNotEqual(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -68,6 +70,7 @@ func TestPreferErrorsIsNotEqual(t *testing.T) {
 func TestPreferErrorsIsEOFAddsErrorsImport(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -94,6 +97,7 @@ func TestPreferErrorsIsEOFAddsErrorsImport(t *testing.T) {
 func TestPreferErrorsIsNoChangeNilCheck(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -107,6 +111,7 @@ func TestPreferErrorsIsNoChangeNilCheck(t *testing.T) {
 func TestPreferErrorsIsNoChangeNonError(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -121,6 +126,7 @@ func TestPreferErrorsIsNoChangeNonError(t *testing.T) {
 func TestPreferErrorsIsNoChangeIntErrConst(t *testing.T) {
 	spec := test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{})
 	spec.RewriteRun(t,
+		test.GoMod("module example.com/test\ngo 1.13\n"),
 		test.Golang(`
 			package main
 
@@ -131,4 +137,18 @@ func TestPreferErrorsIsNoChangeIntErrConst(t *testing.T) {
 			}
 		`),
 	)
+}
+
+func TestPreferErrorsIsOverEqualitySharedSafety(t *testing.T) {
+	const src = "package p\nimport \"io\"\nvar ErrRead = io.EOF\nfunc f(err error) bool {return err == ErrRead}\n"
+	for _, mod := range []string{"", "module example.com/p\ngo 1.12\n"} {
+		sources := []test.Sources{test.Golang(src)}
+		if mod != "" {
+			sources = append(sources, test.GoMod(mod))
+		}
+		test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{}).RewriteRun(t, sources...)
+	}
+	test.NewRecipeSpec().WithRecipe(&errorhandling.PreferErrorsIsOverEquality{}).RewriteRun(t,
+		test.GoMod("module example.com/p\ngo 1.13\n"), test.Golang(src).WithPath("f.go"),
+		test.Golang("package p\nvar errors = 1\n").WithPath("sibling.go"))
 }

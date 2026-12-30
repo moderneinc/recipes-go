@@ -14,9 +14,9 @@ import (
 )
 
 // PreferErrorsIsOverEquality replaces `err == ErrFoo` with `errors.Is(err, ErrFoo)`.
-// This is important for wrapped errors where == comparison doesn't check the chain.
+// Select it deliberately: wrapper traversal and custom Is methods change behavior.
 type PreferErrorsIsOverEquality struct {
-	recipe.Base
+	errorsIsRecipe
 }
 
 func (r *PreferErrorsIsOverEquality) Name() string {
@@ -26,7 +26,7 @@ func (r *PreferErrorsIsOverEquality) DisplayName() string {
 	return "Prefer errors.Is over == for error comparison"
 }
 func (r *PreferErrorsIsOverEquality) Description() string {
-	return "Replace `err == ErrFoo` with `errors.Is(err, ErrFoo)` for correct wrapped error handling."
+	return "Replace `err == ErrFoo` with `errors.Is(err, ErrFoo)` when wrapper-aware matching is intended. `errors.Is` unwraps errors and can invoke custom `Is` methods, changing results and side effects. Exact identity checks are legitimate, especially for `io.Reader` EOF contracts; select this recipe deliberately. Requires a known owning module with Go 1.13 or newer; uncertain cases are held for review."
 }
 func (r *PreferErrorsIsOverEquality) Tags() []string { return []string{"error-handling"} }
 
@@ -36,12 +36,12 @@ func (r *PreferErrorsIsOverEquality) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func (r *PreferErrorsIsOverEquality) Editor() recipe.TreeVisitor {
-	return visitor.Init(&preferErrorsIsVisitor{})
+func (r *PreferErrorsIsOverEquality) EditorWithData(acc any) recipe.TreeVisitor {
+	return visitor.Init(&preferErrorsIsVisitor{errorsIsVisitor: errorsIsVisitor{acc: acc.(*errorsIsAcc)}})
 }
 
 type preferErrorsIsVisitor struct {
-	visitor.GoVisitor
+	errorsIsVisitor
 }
 
 func (v *preferErrorsIsVisitor) VisitBinary(bin *java.Binary, p any) java.J {
@@ -74,7 +74,7 @@ func (v *preferErrorsIsVisitor) VisitBinary(bin *java.Binary, p any) java.J {
 		return bin
 	}
 
-	return rewriteToErrorsIs(v, bin, errExpr, sentinel)
+	return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 }
 
 // Reports whether expr is a value assignable to error, which errors.Is requires
@@ -94,6 +94,9 @@ func isErrorSentinel(expr java.Expression) bool {
 	case *java.FieldAccess:
 		// e.g., io.EOF, os.ErrNotExist
 		ident := n.Name.Element
+		if ident == nil {
+			return false
+		}
 		if len(ident.Name) >= 3 && ident.Name[:3] == "Err" {
 			return true
 		}

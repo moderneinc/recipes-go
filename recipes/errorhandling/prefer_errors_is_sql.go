@@ -12,9 +12,9 @@ import (
 )
 
 // Replaces `err == sql.ErrNoRows` with `errors.Is(err, sql.ErrNoRows)` (and the
-// negated form) for correct wrapped error handling.
+// negated form) when wrapper-aware matching is intended.
 type PreferErrorsIsSqlNoRows struct {
-	recipe.Base
+	errorsIsRecipe
 }
 
 func (r *PreferErrorsIsSqlNoRows) Name() string {
@@ -24,7 +24,7 @@ func (r *PreferErrorsIsSqlNoRows) DisplayName() string {
 	return "Prefer errors.Is for sql.ErrNoRows comparison"
 }
 func (r *PreferErrorsIsSqlNoRows) Description() string {
-	return "Replace `err == sql.ErrNoRows` with `errors.Is(err, sql.ErrNoRows)` and `err != sql.ErrNoRows` with `!errors.Is(err, sql.ErrNoRows)` for correct wrapped error handling."
+	return "Replace `err == sql.ErrNoRows` with `errors.Is(err, sql.ErrNoRows)` and `err != sql.ErrNoRows` with `!errors.Is(err, sql.ErrNoRows)` when wrapper-aware matching is intended. `errors.Is` unwraps errors and can invoke custom `Is` methods, changing results and side effects. Exact identity checks are legitimate, especially for `io.Reader` EOF contracts; select this recipe deliberately. Requires a known owning module with Go 1.13 or newer; uncertain cases are held for review."
 }
 func (r *PreferErrorsIsSqlNoRows) Tags() []string { return []string{"error-handling"} }
 
@@ -34,12 +34,12 @@ func (r *PreferErrorsIsSqlNoRows) DiagnosticMappings() []diagnostic.Mapping {
 	}
 }
 
-func (r *PreferErrorsIsSqlNoRows) Editor() recipe.TreeVisitor {
-	return visitor.Init(&preferErrorsIsSqlVisitor{})
+func (r *PreferErrorsIsSqlNoRows) EditorWithData(acc any) recipe.TreeVisitor {
+	return visitor.Init(&preferErrorsIsSqlVisitor{errorsIsVisitor: errorsIsVisitor{acc: acc.(*errorsIsAcc)}})
 }
 
 type preferErrorsIsSqlVisitor struct {
-	visitor.GoVisitor
+	errorsIsVisitor
 }
 
 func (v *preferErrorsIsSqlVisitor) VisitBinary(bin *java.Binary, p any) java.J {
@@ -48,8 +48,8 @@ func (v *preferErrorsIsSqlVisitor) VisitBinary(bin *java.Binary, p any) java.J {
 	if bin.Operator.Element != java.Equal && bin.Operator.Element != java.NotEqual {
 		return bin
 	}
-	if errExpr, sentinel, ok := matchSentinel(bin, "sql", "ErrNoRows"); ok {
-		return rewriteToErrorsIs(v, bin, errExpr, sentinel)
+	if errExpr, sentinel, ok := v.matchSentinel(bin, "database/sql", p, "ErrNoRows"); ok {
+		return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 	}
 	return bin
 }

@@ -13,9 +13,9 @@ import (
 
 // PreferErrorsIsForFieldAccess replaces `err == sentinel` with `errors.Is(err, sentinel)`
 // where the sentinel is a package-qualified value (FieldAccess like `sql.ErrNoRows`,
-// `io.EOF`, etc.). These should use `errors.Is` for proper wrapped error support.
+// `io.EOF`, etc.). Select this conversion only when wrapper-aware matching is intended.
 type PreferErrorsIsForFieldAccess struct {
-	recipe.Base
+	errorsIsRecipe
 }
 
 func (r *PreferErrorsIsForFieldAccess) Name() string {
@@ -25,7 +25,7 @@ func (r *PreferErrorsIsForFieldAccess) DisplayName() string {
 	return "Prefer errors.Is for package-qualified sentinel comparison"
 }
 func (r *PreferErrorsIsForFieldAccess) Description() string {
-	return "Replace `err == sentinel` with `errors.Is(err, sentinel)` where the sentinel is a package-qualified value (e.g., `sql.ErrNoRows`). Use `errors.Is` for correct wrapped error handling."
+	return "Replace `err == sentinel` with `errors.Is(err, sentinel)` where the sentinel is a package-qualified value (e.g., `sql.ErrNoRows`). Use `errors.Is` when wrapper-aware matching is intended. `errors.Is` unwraps errors and can invoke custom `Is` methods, changing results and side effects. Exact identity checks are legitimate, especially for `io.Reader` EOF contracts; select this recipe deliberately. Requires a known owning module with Go 1.13 or newer; uncertain cases are held for review."
 }
 func (r *PreferErrorsIsForFieldAccess) Tags() []string { return []string{"error-handling", "lint"} }
 
@@ -35,12 +35,12 @@ func (r *PreferErrorsIsForFieldAccess) DiagnosticMappings() []diagnostic.Mapping
 	}
 }
 
-func (r *PreferErrorsIsForFieldAccess) Editor() recipe.TreeVisitor {
-	return visitor.Init(&preferErrorsIsForFieldAccessVisitor{})
+func (r *PreferErrorsIsForFieldAccess) EditorWithData(acc any) recipe.TreeVisitor {
+	return visitor.Init(&preferErrorsIsForFieldAccessVisitor{errorsIsVisitor: errorsIsVisitor{acc: acc.(*errorsIsAcc)}})
 }
 
 type preferErrorsIsForFieldAccessVisitor struct {
-	visitor.GoVisitor
+	errorsIsVisitor
 }
 
 func (v *preferErrorsIsForFieldAccessVisitor) VisitBinary(bin *java.Binary, p any) java.J {
@@ -72,7 +72,7 @@ func (v *preferErrorsIsForFieldAccessVisitor) VisitBinary(bin *java.Binary, p an
 		return bin
 	}
 
-	return rewriteToErrorsIs(v, bin, errExpr, sentinel)
+	return rewriteToErrorsIs(v, &v.errorsIsVisitor, bin, errExpr, sentinel, p)
 }
 
 // isPackageQualifiedSentinel checks if the expression is a FieldAccess
@@ -81,6 +81,9 @@ func (v *preferErrorsIsForFieldAccessVisitor) VisitBinary(bin *java.Binary, p an
 func isPackageQualifiedSentinel(expr java.Expression) bool {
 	fa, ok := expr.(*java.FieldAccess)
 	if !ok {
+		return false
+	}
+	if fa.Name.Element == nil {
 		return false
 	}
 	name := fa.Name.Element.Name
